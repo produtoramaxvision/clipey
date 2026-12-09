@@ -40,6 +40,11 @@ concurrency:
   group: public-validate-${{ inputs.ref }}-${{ inputs.mode }}
   cancel-in-progress: true
 
+env:
+  CARGO_TERM_COLOR: never
+  NO_COLOR: 1
+  RUST_BACKTRACE: 0
+
 jobs:
   gate:
     name: Validate inputs
@@ -105,6 +110,13 @@ jobs:
       matrix:
         tag: ${{ fromJSON(inputs.arch == 'both' && '["darwin-arm64","darwin-x64"]' || (inputs.arch == 'arm64' && '["darwin-arm64"]' || '["darwin-x64"]')) }}
     steps:
+      - name: Checkout public CI scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/public-ci/scripts
+          sparse-checkout-cone-mode: true
+          persist-credentials: false
+
       - name: Checkout app source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -121,14 +133,14 @@ jobs:
 
       - name: Install npm dependencies
         working-directory: app
-        run: npm ci
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" whisper-npm-ci generic -- npm ci
 
       - name: Install Ninja
         run: brew install ninja
 
       - name: Run whisper-stt build script
         working-directory: app
-        run: bash scripts/build-whisper-stt.sh
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" whisper-stt-build generic -- bash scripts/build-whisper-stt.sh
 
       - name: Stage binaries for upload
         working-directory: app
@@ -192,6 +204,13 @@ jobs:
       matrix:
         arch: ${{ fromJSON((inputs.arch != 'both') && format('["{0}"]', inputs.arch) || '["arm64", "x64"]') }}
     steps:
+      - name: Checkout public CI scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/public-ci/scripts
+          sparse-checkout-cone-mode: true
+          persist-credentials: false
+
       - name: Checkout app source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -231,7 +250,7 @@ jobs:
       - name: Stage ONNX Runtime (Apple Silicon tests)
         if: matrix.arch == 'arm64'
         working-directory: app
-        run: node scripts/fetch-onnxruntime.mjs
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" fetch-onnxruntime generic -- node scripts/fetch-onnxruntime.mjs
 
       - name: cargo test (compositor, Apple Silicon)
         if: matrix.arch == 'arm64'
@@ -239,33 +258,47 @@ jobs:
         env:
           MAC_FFMPEG_DIR: /opt/homebrew/opt/ffmpeg
           ORT_DYLIB_PATH: ${{ format('{0}/app/electron/native/bin/darwin-arm64/libonnxruntime.dylib', github.workspace) }}
-        run: cargo test -p openscreen-compositor --lib --tests
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" cargo-test-compositor-arm64 rustc -- cargo test -p openscreen-compositor --lib --tests
 
       - name: cargo build (napi addon, Apple Silicon)
         if: matrix.arch == 'arm64'
         working-directory: app/crates
         env:
           MAC_FFMPEG_DIR: /opt/homebrew/opt/ffmpeg
-        run: cargo build -p compositor-view-napi --release
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" cargo-build-napi-arm64 rustc -- cargo build -p compositor-view-napi --release
 
       - name: Vendor LGPL ffmpeg (Intel tests)
         if: matrix.arch == 'x64'
         working-directory: app
-        run: npm run fetch:ffmpeg:mac
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" fetch-ffmpeg-mac-compositor generic -- npm run fetch:ffmpeg:mac
 
       - name: Report the Metal device (Intel)
         if: matrix.arch == 'x64'
         working-directory: app/crates
+        shell: bash
         run: |
-          set -o pipefail
-          cargo test -p openscreen-compositor --lib report_the_metal_device_and_its_cpu_storage -- --nocapture | tee "$RUNNER_TEMP/metal-device.txt"
-          grep -q "name=" "$RUNNER_TEMP/metal-device.txt" \
-            || { echo "::error::no Metal device on this runner: every GPU test below would skip"; exit 1; }
+          set -euo pipefail
+          LOG_DIR="${RUNNER_TEMP}/private-logs"
+          mkdir -p "$LOG_DIR"
+          LOG="${LOG_DIR}/metal-device-probe.log"
+          set +e
+          cargo test -p openscreen-compositor --lib report_the_metal_device_and_its_cpu_storage -- --nocapture >"$LOG" 2>&1
+          CODE=$?
+          set -e
+          if ! grep -q "name=" "$LOG"; then
+            echo "::error::no Metal device on this runner: every GPU test below would skip"
+            exit 1
+          fi
+          if [[ "$CODE" -ne 0 ]]; then
+            echo "::error::metal-device-probe failed (exit ${CODE})"
+            node "$GITHUB_WORKSPACE/.github/public-ci/scripts/filter-private-log.mjs" --tool rustc "$LOG" || true
+            exit "$CODE"
+          fi
 
       - name: cargo test (compositor, Intel)
         if: matrix.arch == 'x64'
         working-directory: app/crates
-        run: cargo test -p openscreen-compositor --lib --tests
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" cargo-test-compositor-x64 rustc -- cargo test -p openscreen-compositor --lib --tests
 
   macos-validate:
     name: macOS ${{ matrix.arch }} (validate)
@@ -283,6 +316,13 @@ jobs:
       matrix:
         arch: ${{ fromJSON((inputs.arch != 'both') && format('["{0}"]', inputs.arch) || '["arm64", "x64"]') }}
     steps: &macos-build-steps
+      - name: Checkout public CI scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/public-ci/scripts
+          sparse-checkout-cone-mode: true
+          persist-credentials: false
+
       - name: Checkout app source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -299,11 +339,11 @@ jobs:
 
       - name: Install npm dependencies
         working-directory: app
-        run: npm ci
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" macos-npm-ci generic -- npm ci
 
       - name: Verify packaging identity contract
         working-directory: app
-        run: npx vitest --run electron/branding.test.ts
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" vitest-branding vitest -- npx vitest --run electron/branding.test.ts
 
       - name: Check the runner architecture
         shell: bash
@@ -319,7 +359,7 @@ jobs:
 
       - name: Ensure sharp prebuilt
         working-directory: app
-        run: npm rebuild sharp
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" npm-rebuild-sharp generic -- npm rebuild sharp
         env:
           npm_config_build_from_source: "false"
 
@@ -376,41 +416,45 @@ jobs:
 
       - name: Build Vite + Electron
         working-directory: app
-        run: npx tsc && npx vite build
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" tsc-vite-build tsc -- bash -c "npx tsc && npx vite build"
 
       - name: Verify the packaged preload
         working-directory: app
-        run: node scripts/check-packaged-preload.mjs
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" check-packaged-preload generic -- node scripts/check-packaged-preload.mjs
 
       - name: Verify the packaged CSP
         working-directory: app
-        run: node scripts/check-packaged-csp.mjs
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" check-packaged-csp generic -- node scripts/check-packaged-csp.mjs
 
       - name: Build mobile PWA
         working-directory: app
-        run: npm run build:mobile
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" build-mobile generic -- npm run build:mobile
 
       - name: Verify mobile bundle was built
         working-directory: app
         run: test -f dist-mobile/mobile.html
 
+      - name: Verify the customer pack after the mobile build
+        working-directory: app
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" check-packaged-preload-post-mobile generic -- node scripts/check-packaged-preload.mjs
+
       - name: swift test (capture core)
         working-directory: app
-        run: swift test --package-path electron/native/screencapturekit
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" swift-test-capture generic -- swift test --package-path electron/native/screencapturekit
 
       - name: swift build (release helpers)
         working-directory: app
-        run: swift build -c release --package-path electron/native/screencapturekit
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" swift-build-capture generic -- swift build -c release --package-path electron/native/screencapturekit
 
       - name: Build native macOS helpers
         working-directory: app
-        run: npm run build:native:mac
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" build-native-mac generic -- npm run build:native:mac
         env:
           CLIPEY_MAC_HELPER_ARCHS: ${{ matrix.arch }}
 
       - name: Vendor LGPL ffmpeg
         working-directory: app
-        run: npm run fetch:ffmpeg:mac
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" fetch-ffmpeg-mac generic -- npm run fetch:ffmpeg:mac
 
       - name: Ensure Rust toolchain
         shell: bash
@@ -423,24 +467,24 @@ jobs:
 
       - name: Build Metal compositor addon
         working-directory: app
-        run: npm run build:native:compositor:mac
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" build-compositor-mac rustc -- npm run build:native:compositor:mac
 
       - name: Stage ONNX Runtime for packaging
         if: matrix.arch == 'arm64'
         working-directory: app
-        run: npm run fetch:onnxruntime
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" fetch-onnxruntime-mac generic -- npm run fetch:onnxruntime
 
       - name: Generate third-party licences
         working-directory: app
-        run: npm run licenses:generate
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" licenses-generate generic -- npm run licenses:generate
 
       - name: Stage yt-dlp
         working-directory: app
-        run: npm run fetch:ytdlp -- --target=darwin-${{ matrix.arch }}
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" fetch-ytdlp generic -- npm run fetch:ytdlp -- --target=darwin-${{ matrix.arch }}
 
       - name: Package .app bundle
         working-directory: app
-        run: npx electron-builder --mac --${{ matrix.arch }} --dir --publish never
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" electron-builder-mac generic -- npx electron-builder --mac --${{ matrix.arch }} --dir --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
 
@@ -551,7 +595,7 @@ jobs:
         run: |
           BIN="${APP_BUNDLE}/Contents/MacOS/${EXEC_NAME}"
           test -f "$BIN" || { echo "::error::Binary missing from .app bundle"; exit 1; }
-          node scripts/verify-fuses.mjs "$BIN"
+          bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" verify-fuses generic -- node scripts/verify-fuses.mjs "$BIN"
 
       - name: Create update ZIP
         if: inputs.mode == 'draft'
