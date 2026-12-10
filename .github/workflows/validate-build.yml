@@ -1,4 +1,4 @@
-name: Validate macOS build (public repo)
+name: Validate platform builds (public repo)
 
 # Copied into produtoramaxvision/clipey — builds installers from a pinned
 # commit of the private app source via a read-only deploy key. Never enable
@@ -11,8 +11,18 @@ on:
         description: Full 40-character commit SHA in produtoramaxvision/clipey-app
         required: true
         type: string
+      platform:
+        description: Which platform jobs to run
+        required: true
+        default: all
+        type: choice
+        options:
+          - all
+          - macos
+          - windows
+          - linux
       arch:
-        description: macOS architecture(s) to build
+        description: CPU architecture for macOS and Windows (Linux always runs x64 and arm64 as separate jobs)
         required: true
         default: both
         type: choice
@@ -37,7 +47,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: public-validate-${{ inputs.ref }}-${{ inputs.mode }}
+  group: public-validate-${{ inputs.ref }}-${{ inputs.mode }}-${{ inputs.platform }}
   cancel-in-progress: true
 
 env:
@@ -51,6 +61,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - name: Checkout public CI scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            .github/public-ci/scripts
+            .github/public-ci/log-recipient.pem
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
       - name: Require a 40-character commit SHA
         shell: bash
         env:
@@ -87,6 +106,20 @@ jobs:
             fi
           fi
 
+      - name: Validate platform input
+        shell: bash
+        env:
+          PLATFORM: ${{ inputs.platform }}
+        run: |
+          set -euo pipefail
+          case "$PLATFORM" in
+            all|macos|windows|linux) ;;
+            *)
+              echo "::error::inputs.platform must be all, macos, windows, or linux"
+              exit 1
+              ;;
+          esac
+
       - name: Assert target release is a draft
         if: inputs.mode == 'draft'
         env:
@@ -100,8 +133,27 @@ jobs:
             exit 1
           fi
 
+      - name: Pack encrypted private logs
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/pack-encrypted-private-logs.sh" \
+            "$GITHUB_WORKSPACE/.github/public-ci/log-recipient.pem" \
+            "${RUNNER_TEMP}/private-logs-${{ github.job }}.cms"
+
+      - name: Upload encrypted private logs
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: private-logs-${{ github.job }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/private-logs-${{ github.job }}.cms
+          if-no-files-found: error
+          retention-days: 3
+
   whisper-stt:
     name: whisper-stt ${{ matrix.tag }}
+    if: inputs.platform == 'all' || inputs.platform == 'macos'
     needs: gate
     runs-on: ${{ matrix.tag == 'darwin-x64' && 'macos-15-intel' || 'macos-latest' }}
     timeout-minutes: 90
@@ -113,8 +165,10 @@ jobs:
       - name: Checkout public CI scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          sparse-checkout: .github/public-ci/scripts
-          sparse-checkout-cone-mode: true
+          sparse-checkout: |
+            .github/public-ci/scripts
+            .github/public-ci/log-recipient.pem
+          sparse-checkout-cone-mode: false
           persist-credentials: false
 
       - name: Checkout app source
@@ -194,8 +248,294 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+      - name: Pack encrypted private logs
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/pack-encrypted-private-logs.sh" \
+            "$GITHUB_WORKSPACE/.github/public-ci/log-recipient.pem" \
+            "${RUNNER_TEMP}/private-logs-${{ github.job }}.cms"
+
+      - name: Upload encrypted private logs
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: private-logs-${{ github.job }}-${{ matrix.tag }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/private-logs-${{ github.job }}.cms
+          if-no-files-found: error
+          retention-days: 3
+
+  whisper-stt-linux-x64:
+    name: whisper-stt linux-x64
+    if: inputs.platform == 'all' || inputs.platform == 'linux'
+    needs: gate
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout public CI scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            .github/public-ci/scripts
+            .github/public-ci/log-recipient.pem
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Checkout app source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: produtoramaxvision/clipey-app
+          ref: ${{ inputs.ref }}
+          ssh-key: ${{ secrets.CLIPEY_APP_DEPLOY_KEY }}
+          persist-credentials: false
+          path: app
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: app/.nvmrc
+
+      - name: Install npm dependencies
+        working-directory: app
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" whisper-linux-x64-npm-ci generic -- npm ci
+
+      - name: Install Ninja
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build build-essential
+
+      - name: Install Vulkan SDK
+        uses: jakoch/install-vulkan-sdk-action@d17de7e2f5e50efb5d2123efed18497d3c58c533 # v1.7.0
+        with:
+          vulkan_version: 1.4.304.1
+          install_runtime: false
+          cache: false
+
+      - name: Put glslc on PATH
+        shell: bash
+        run: |
+          set -euo pipefail
+          for cand in "${VULKAN_SDK}/Bin" "${VULKAN_SDK}/bin"; do
+            if [[ -d "${cand}" ]]; then
+              echo "${cand}" >> "$GITHUB_PATH"
+            fi
+          done
+
+      - name: Run whisper-stt build script
+        working-directory: app
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" whisper-stt-build-linux-x64 generic -- bash scripts/build-whisper-stt.sh
+
+      - name: Stage binaries for upload
+        working-directory: app
+        shell: bash
+        env:
+          TAG: linux-x64
+        run: |
+          set -euo pipefail
+          BAG="whisper-stt-${TAG}"
+          SRC="electron/native/bin/${TAG}"
+          mkdir -p "$BAG"
+          shopt -s nullglob
+          copied=0
+          for pattern in 'whisper-stt-server*' 'libwhisper*' 'libggml*'; do
+            for item in "${SRC}/"${pattern}; do
+              cp -av "$item" "$BAG/"
+              copied=1
+            done
+          done
+          if [[ "$copied" != 1 ]]; then
+            echo "::error::whisper-stt allowlist matched nothing under ${SRC}"
+            exit 1
+          fi
+          tar -czf "${BAG}.tar.gz" "$BAG"
+
+      - name: Verify artifact holds only whisper-stt helper payloads
+        working-directory: app
+        shell: bash
+        env:
+          TAG: linux-x64
+        run: |
+          set -euo pipefail
+          BAG="whisper-stt-${TAG}"
+          find "$BAG" -maxdepth 1 -name 'whisper-stt-server*' | grep -q .
+          while IFS= read -r -d '' entry; do
+            base="$(basename "$entry")"
+            case "$base" in
+              whisper-stt-server*|libwhisper*|libggml*) ;;
+              *)
+                echo "::error::whisper artifact contains disallowed file: ${base}"
+                exit 1
+                ;;
+            esac
+          done < <(find "$BAG" -mindepth 1 -maxdepth 1 -print0)
+
+      - name: Upload whisper-stt helper artifact
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: whisper-stt-linux-x64
+          path: app/whisper-stt-linux-x64.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Pack encrypted private logs
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/pack-encrypted-private-logs.sh" \
+            "$GITHUB_WORKSPACE/.github/public-ci/log-recipient.pem" \
+            "${RUNNER_TEMP}/private-logs-${{ github.job }}.cms"
+
+      - name: Upload encrypted private logs
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: private-logs-${{ github.job }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/private-logs-${{ github.job }}.cms
+          if-no-files-found: error
+          retention-days: 3
+
+  whisper-stt-win32-x64:
+    name: whisper-stt win32-x64
+    if: inputs.platform == 'all' || inputs.platform == 'windows'
+    needs: gate
+    runs-on: windows-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout public CI scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            .github/public-ci/scripts
+            .github/public-ci/log-recipient.pem
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Checkout app source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: produtoramaxvision/clipey-app
+          ref: ${{ inputs.ref }}
+          ssh-key: ${{ secrets.CLIPEY_APP_DEPLOY_KEY }}
+          persist-credentials: false
+          path: app
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: app/.nvmrc
+
+      - name: Install npm dependencies
+        working-directory: app
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" whisper-win32-x64-npm-ci generic -- npm ci
+
+      - name: Install Vulkan SDK
+        uses: jakoch/install-vulkan-sdk-action@d17de7e2f5e50efb5d2123efed18497d3c58c533 # v1.7.0
+        with:
+          vulkan_version: 1.4.304.1
+          install_runtime: false
+          cache: false
+
+      - name: Put glslc on PATH
+        shell: bash
+        run: |
+          set -euo pipefail
+          for cand in "${VULKAN_SDK}/Bin" "${VULKAN_SDK}/bin"; do
+            if [[ -d "${cand}" ]]; then
+              echo "${cand}" >> "$GITHUB_PATH"
+            fi
+          done
+
+      - name: Install SPIRV-Headers (Windows only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          VCPKG_ROOT_DIR="$(dirname "$(command -v vcpkg)")"
+          "${VCPKG_ROOT_DIR}/vcpkg" install spirv-headers:x64-windows
+          echo "CMAKE_PREFIX_PATH=${VCPKG_ROOT_DIR}/installed/x64-windows" >> "$GITHUB_ENV"
+
+      - name: Run whisper-stt build script
+        working-directory: app
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" whisper-stt-build-win32-x64 generic -- bash scripts/build-whisper-stt.sh
+
+      - name: Stage binaries for upload
+        working-directory: app
+        shell: bash
+        env:
+          TAG: win32-x64
+        run: |
+          set -euo pipefail
+          BAG="whisper-stt-${TAG}"
+          SRC="electron/native/bin/${TAG}"
+          mkdir -p "$BAG"
+          shopt -s nullglob
+          copied=0
+          for pattern in 'whisper-stt-server*' 'libwhisper*' 'libggml*'; do
+            for item in "${SRC}/"${pattern}; do
+              cp -av "$item" "$BAG/"
+              copied=1
+            done
+          done
+          if [[ "$copied" != 1 ]]; then
+            echo "::error::whisper-stt allowlist matched nothing under ${SRC}"
+            exit 1
+          fi
+          tar -czf "${BAG}.tar.gz" "$BAG"
+
+      - name: Verify artifact holds only whisper-stt helper payloads
+        working-directory: app
+        shell: bash
+        env:
+          TAG: win32-x64
+        run: |
+          set -euo pipefail
+          BAG="whisper-stt-${TAG}"
+          find "$BAG" -maxdepth 1 -name 'whisper-stt-server*' | grep -q .
+          while IFS= read -r -d '' entry; do
+            base="$(basename "$entry")"
+            case "$base" in
+              whisper-stt-server*|libwhisper*|libggml*) ;;
+              *)
+                echo "::error::whisper artifact contains disallowed file: ${base}"
+                exit 1
+                ;;
+            esac
+          done < <(find "$BAG" -mindepth 1 -maxdepth 1 -print0)
+
+      - name: Upload whisper-stt helper artifact
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: whisper-stt-win32-x64
+          path: app/whisper-stt-win32-x64.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Pack encrypted private logs
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/pack-encrypted-private-logs.sh" \
+            "$GITHUB_WORKSPACE/.github/public-ci/log-recipient.pem" \
+            "${RUNNER_TEMP}/private-logs-${{ github.job }}.cms"
+
+      - name: Upload encrypted private logs
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: private-logs-${{ github.job }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/private-logs-${{ github.job }}.cms
+          if-no-files-found: error
+          retention-days: 3
+
   macos-compositor-test:
     name: macOS compositor test (${{ matrix.arch }})
+    if: inputs.platform == 'all' || inputs.platform == 'macos'
     needs: gate
     runs-on: ${{ matrix.arch == 'x64' && 'macos-15-intel' || 'macos-latest' }}
     timeout-minutes: 90
@@ -207,8 +547,10 @@ jobs:
       - name: Checkout public CI scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          sparse-checkout: .github/public-ci/scripts
-          sparse-checkout-cone-mode: true
+          sparse-checkout: |
+            .github/public-ci/scripts
+            .github/public-ci/log-recipient.pem
+          sparse-checkout-cone-mode: false
           persist-credentials: false
 
       - name: Checkout app source
@@ -300,9 +642,27 @@ jobs:
         working-directory: app/crates
         run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" cargo-test-compositor-x64 rustc -- cargo test -p openscreen-compositor --lib --tests
 
+      - name: Pack encrypted private logs
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/pack-encrypted-private-logs.sh" \
+            "$GITHUB_WORKSPACE/.github/public-ci/log-recipient.pem" \
+            "${RUNNER_TEMP}/private-logs-${{ github.job }}.cms"
+
+      - name: Upload encrypted private logs
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: private-logs-${{ github.job }}-${{ matrix.arch }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/private-logs-${{ github.job }}.cms
+          if-no-files-found: error
+          retention-days: 3
+
   macos-validate:
     name: macOS ${{ matrix.arch }} (validate)
-    if: inputs.mode == 'validate'
+    if: (inputs.platform == 'all' || inputs.platform == 'macos') && inputs.mode == 'validate'
     needs:
       - gate
       - whisper-stt
@@ -319,8 +679,10 @@ jobs:
       - name: Checkout public CI scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          sparse-checkout: .github/public-ci/scripts
-          sparse-checkout-cone-mode: true
+          sparse-checkout: |
+            .github/public-ci/scripts
+            .github/public-ci/log-recipient.pem
+          sparse-checkout-cone-mode: false
           persist-credentials: false
 
       - name: Checkout app source
@@ -685,9 +1047,27 @@ jobs:
           fi
           gh release upload "$DRAFT_TAG" -R "$GITHUB_REPOSITORY" "$DMG_PATH" "$ZIP_PATH" --clobber
 
+      - name: Pack encrypted private logs
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/pack-encrypted-private-logs.sh" \
+            "$GITHUB_WORKSPACE/.github/public-ci/log-recipient.pem" \
+            "${RUNNER_TEMP}/private-logs-${{ github.job }}.cms"
+
+      - name: Upload encrypted private logs
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: private-logs-${{ github.job }}-${{ matrix.arch }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/private-logs-${{ github.job }}.cms
+          if-no-files-found: error
+          retention-days: 3
+
   macos-draft:
     name: macOS ${{ matrix.arch }} (draft upload)
-    if: inputs.mode == 'draft'
+    if: (inputs.platform == 'all' || inputs.platform == 'macos') && inputs.mode == 'draft'
     needs:
       - gate
       - whisper-stt
@@ -701,3 +1081,637 @@ jobs:
       matrix:
         arch: ${{ fromJSON((inputs.arch != 'both') && format('["{0}"]', inputs.arch) || '["arm64", "x64"]') }}
     steps: *macos-build-steps
+
+  windows-validate:
+    name: Windows ${{ matrix.arch }} (validate)
+    if: (inputs.platform == 'all' || inputs.platform == 'windows') && inputs.mode == 'validate'
+    needs:
+      - gate
+      - whisper-stt-win32-x64
+    runs-on: ${{ matrix.arch == 'arm64' && 'windows-11-arm' || 'windows-latest' }}
+    timeout-minutes: 180
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: ${{ fromJSON((inputs.arch != 'both') && format('["{0}"]', inputs.arch) || '["x64", "arm64"]') }}
+    steps: &windows-build-steps
+      - name: Checkout public CI scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            .github/public-ci/scripts
+            .github/public-ci/log-recipient.pem
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Checkout app source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: produtoramaxvision/clipey-app
+          ref: ${{ inputs.ref }}
+          ssh-key: ${{ secrets.CLIPEY_APP_DEPLOY_KEY }}
+          persist-credentials: false
+          path: app
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: app/.nvmrc
+
+      - name: Install npm dependencies
+        working-directory: app
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" win-npm-ci generic -- npm ci
+
+      - name: Verify packaging identity contract
+        working-directory: app
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" vitest-branding-win vitest -- npx vitest --run electron/branding.test.ts
+
+      - name: Check the runner architecture
+        shell: bash
+        run: |
+          HOST="$(node -p process.arch)"
+          [ "$HOST" = "${{ matrix.arch }}" ] \
+            || { echo "::error::the ${{ matrix.arch }} build must run on a ${{ matrix.arch }} runner, got $HOST"; exit 1; }
+
+      - name: Ensure MSVC ARM64 build tools
+        if: matrix.arch == 'arm64'
+        shell: pwsh
+        run: |
+          $vswhere = "C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe"
+          $installPath = & $vswhere -latest -products * -property installationPath
+          $hasArm64 = & $vswhere -latest -products * `
+            -requires Microsoft.VisualStudio.Component.VC.Tools.ARM64 `
+            -property installationPath
+          if (-not $hasArm64) {
+            Write-Host "Installing MSVC ARM64 build tools component..."
+            $installer = "C:\Program Files (x86)\Microsoft Visual Studio\Installer\vs_installer.exe"
+            & $installer modify --installPath "$installPath" `
+              --add Microsoft.VisualStudio.Component.VC.Tools.ARM64 `
+              --quiet --norestart --wait
+          }
+
+      - name: Check LLVM is where the cargo config expects it
+        shell: bash
+        run: ls "/c/Program Files/LLVM/bin/libclang.dll"
+
+      - name: Ensure Rust toolchain
+        shell: bash
+        run: |
+          if ! command -v cargo >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
+          cargo --version
+
+      - name: Download whisper-stt helper artifact
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: whisper-stt-win32-x64
+          path: whisper-stt-dl
+
+      - name: Stage whisper-stt into the app tree
+        working-directory: app
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="win32-x64"
+          DEST="electron/native/bin/${TAG}"
+          ARCHIVE="$(find "$GITHUB_WORKSPACE/whisper-stt-dl" -name "whisper-stt-${TAG}.tar.gz" -print -quit)"
+          [ -n "$ARCHIVE" ] || { echo "::error::whisper-stt-${TAG}.tar.gz missing from download"; exit 1; }
+          TMP="$(mktemp -d)"
+          tar -xzf "$ARCHIVE" -C "$TMP"
+          mkdir -p "$DEST"
+          cp -v "${TMP}/whisper-stt-${TAG}"/* "$DEST/"
+          BIN="$(find "$DEST" -maxdepth 1 -name 'whisper-stt-server*' -print -quit)"
+          [ -n "$BIN" ] || { echo "::error::no whisper-stt-server in ${DEST}"; exit 1; }
+          bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/verify-whisper-stt-staged.sh" "${TAG}" "$DEST"
+
+      - name: Build Windows native helpers
+        working-directory: app
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" build-native-win generic -- npm run ${{ matrix.arch == 'arm64' && 'build:native:win:arm64' || 'build:native:win' }}
+
+      - name: Vendor pinned ffmpeg
+        working-directory: app
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" fetch-ffmpeg-win generic -- npm run fetch:ffmpeg
+
+      - name: Stage ONNX Runtime for compositor tests
+        working-directory: app
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" fetch-onnx-win generic -- npm run fetch:onnxruntime
+
+      - name: cargo clippy (workspace)
+        working-directory: app/crates
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" cargo-clippy-win rustc -- cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: cargo test (workspace)
+        working-directory: app/crates
+        env:
+          ORT_DYLIB_PATH: ${{ github.workspace }}/app/electron/native/bin/win32-${{ matrix.arch }}/onnxruntime.dll
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" cargo-test-win rustc -- cargo test --workspace
+
+      - name: Stage yt-dlp
+        working-directory: app
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" fetch-ytdlp-win generic -- npm run fetch:ytdlp -- --target=win32-${{ matrix.arch }}
+
+      - name: Stage vcomp runtime
+        working-directory: app
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" stage-vcomp-win generic -- npm run stage:vcomp
+
+      - name: Build compositor addon
+        working-directory: app
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" build-compositor-win generic -- npm run build:native:compositor
+
+      - name: Build Vite + Electron
+        working-directory: app
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" tsc-vite-build-win tsc -- bash -c "npx tsc && npx vite build"
+
+      - name: Build mobile PWA
+        working-directory: app
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" build-mobile-win generic -- npm run build:mobile
+
+      - name: Verify mobile bundle was built
+        working-directory: app
+        shell: bash
+        run: test -f dist-mobile/mobile.html
+
+      - name: Verify the packaged preload
+        working-directory: app
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" check-packaged-preload-win generic -- node scripts/check-packaged-preload.mjs
+
+      - name: Generate third-party licences
+        working-directory: app
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" licenses-win generic -- npm run licenses:generate
+
+      - name: Package Windows installer (unsigned)
+        working-directory: app
+        shell: bash
+        run: |
+          set -euo pipefail
+          args=(--win --publish never --config.npmRebuild=false)
+          if [[ "${{ matrix.arch }}" == "arm64" ]]; then args+=(--arm64); fi
+          bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" electron-builder-win generic -- npx electron-builder "${args[@]}"
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+      - name: Verify the packaged CSP
+        working-directory: app
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" check-packaged-csp-win generic -- node scripts/check-packaged-csp.mjs
+
+      - name: Verify Electron fuses
+        working-directory: app
+        shell: bash
+        run: |
+          EXE="$(find release -name 'Clipey.exe' | head -1)"
+          test -f "$EXE" || { echo "::error::Clipey.exe missing from win-unpacked"; exit 1; }
+          bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" verify-fuses-win generic -- node scripts/verify-fuses.mjs "$EXE"
+
+      - name: Verify installer and update feed exist
+        working-directory: app
+        shell: bash
+        run: |
+          test -f "$(find release -name latest.yml | head -1)" \
+            || { echo "::error::latest.yml missing"; exit 1; }
+          test -f "$(find release -name 'Clipey.Setup.*-${{ matrix.arch }}.exe' | head -1)" \
+            || { echo "::error::no ${{ matrix.arch }} installer under release/"; exit 1; }
+
+      - name: Describe the installer for the update feed
+        if: inputs.mode == 'draft'
+        working-directory: app
+        shell: bash
+        run: |
+          EXE="$(find release -name 'Clipey.Setup.*-${{ matrix.arch }}.exe' | head -1)"
+          VERSION="$(node -p "require('./package.json').version")"
+          node scripts/mac-update-feed.mjs describe "$EXE" "$VERSION" \
+            "$(dirname "$EXE")/update-info-win-${{ matrix.arch }}.json"
+
+      - name: Upload draft release assets
+        if: inputs.mode == 'draft'
+        working-directory: app
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DRAFT_TAG: ${{ inputs.draft_tag }}
+          JOB_ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          EXE="$(find release -name "Clipey.Setup.*-${JOB_ARCH}.exe" | head -1)"
+          MAP="$(find release -name "Clipey.Setup.*-${JOB_ARCH}.exe.blockmap" | head -1)"
+          JSON="$(find release -name "update-info-win-${JOB_ARCH}.json" | head -1)"
+          test -f "$EXE" && test -f "$MAP" && test -f "$JSON"
+          IS_DRAFT="$(gh release view "$DRAFT_TAG" -R "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)"
+          if [[ "$IS_DRAFT" != "true" ]]; then
+            echo "::error::${DRAFT_TAG} must still be a draft release before upload (isDraft=${IS_DRAFT})"
+            exit 1
+          fi
+          gh release upload "$DRAFT_TAG" -R "$GITHUB_REPOSITORY" "$EXE" "$MAP" "$JSON" --clobber
+
+      - name: Pack encrypted private logs
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/pack-encrypted-private-logs.sh" \
+            "$GITHUB_WORKSPACE/.github/public-ci/log-recipient.pem" \
+            "${RUNNER_TEMP}/private-logs-${{ github.job }}.cms"
+
+      - name: Upload encrypted private logs
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: private-logs-${{ github.job }}-${{ matrix.arch }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/private-logs-${{ github.job }}.cms
+          if-no-files-found: error
+          retention-days: 3
+
+  windows-draft:
+    name: Windows ${{ matrix.arch }} (draft upload)
+    if: (inputs.platform == 'all' || inputs.platform == 'windows') && inputs.mode == 'draft'
+    needs:
+      - gate
+      - whisper-stt-win32-x64
+    runs-on: ${{ matrix.arch == 'arm64' && 'windows-11-arm' || 'windows-latest' }}
+    timeout-minutes: 180
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: ${{ fromJSON((inputs.arch != 'both') && format('["{0}"]', inputs.arch) || '["x64", "arm64"]') }}
+    steps: *windows-build-steps
+
+  linux-x64-validate:
+    name: Linux x64 (validate)
+    if: (inputs.platform == 'all' || inputs.platform == 'linux') && inputs.mode == 'validate'
+    needs:
+      - gate
+      - whisper-stt-linux-x64
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+    permissions:
+      contents: read
+    steps: &linux-x64-build-steps
+      - name: Checkout public CI scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            .github/public-ci/scripts
+            .github/public-ci/log-recipient.pem
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Checkout app source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: produtoramaxvision/clipey-app
+          ref: ${{ inputs.ref }}
+          ssh-key: ${{ secrets.CLIPEY_APP_DEPLOY_KEY }}
+          persist-credentials: false
+          path: app
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: app/.nvmrc
+
+      - name: Install npm dependencies
+        working-directory: app
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" linux-npm-ci generic -- npm ci
+
+      - name: Install Linux packaging dependencies
+        run: sudo apt-get update && sudo apt-get install -y libarchive-tools rpm zsync
+
+      - name: Install patchelf
+        run: |
+          curl -fsSLo /tmp/patchelf.tar.gz \
+            https://github.com/NixOS/patchelf/releases/download/0.18.0/patchelf-0.18.0-x86_64.tar.gz
+          echo "ce84f2447fb7a8679e58bc54a20dc2b01b37b5802e12c57eece772a6f14bf3f0  /tmp/patchelf.tar.gz" | sha256sum -c -
+          mkdir -p ~/.local/bin
+          tar -xzf /tmp/patchelf.tar.gz -C /tmp ./bin/patchelf
+          mv /tmp/bin/patchelf ~/.local/bin/patchelf
+          ~/.local/bin/patchelf --version
+
+      - name: Install libclang and Mesa Vulkan drivers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libclang-dev mesa-vulkan-drivers
+
+      - name: Ensure Rust toolchain
+        run: |
+          if [[ ! -x "$HOME/.cargo/bin/cargo" ]]; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+          fi
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          "$HOME/.cargo/bin/cargo" --version
+
+      - name: Resolve the toolchain paths
+        run: |
+          echo "FFMPEG_DIR=$GITHUB_WORKSPACE/app/crates/thirdparty/ffmpeg-linux64-lgpl-shared" >> "$GITHUB_ENV"
+          libclang=$(ls -1 /usr/lib/llvm-*/lib/libclang.so 2>/dev/null | sort -V | tail -1)
+          test -n "$libclang" || { echo "libclang not found"; exit 1; }
+          echo "LIBCLANG_PATH=$(dirname "$libclang")" >> "$GITHUB_ENV"
+
+      - name: Download whisper-stt helper artifact
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: whisper-stt-linux-x64
+          path: whisper-stt-dl
+
+      - name: Stage whisper-stt into the app tree
+        working-directory: app
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="linux-x64"
+          DEST="electron/native/bin/${TAG}"
+          ARCHIVE="$(find "$GITHUB_WORKSPACE/whisper-stt-dl" -name "whisper-stt-${TAG}.tar.gz" -print -quit)"
+          [ -n "$ARCHIVE" ] || { echo "::error::whisper-stt-${TAG}.tar.gz missing from download"; exit 1; }
+          TMP="$(mktemp -d)"
+          tar -xzf "$ARCHIVE" -C "$TMP"
+          mkdir -p "$DEST"
+          cp -v "${TMP}/whisper-stt-${TAG}"/* "$DEST/"
+          BIN="$(find "$DEST" -maxdepth 1 -name 'whisper-stt-server*' -print -quit)"
+          [ -n "$BIN" ] || { echo "::error::no whisper-stt-server in ${DEST}"; exit 1; }
+          chmod +x "$BIN"
+          bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/verify-whisper-stt-staged.sh" "${TAG}" "$DEST"
+
+      - name: Vendor pinned ffmpeg SDK
+        working-directory: app
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" fetch-ffmpeg-sdk-linux generic -- npm run fetch:ffmpeg:sdk
+
+      - name: Stage ONNX Runtime for compositor tests
+        working-directory: app
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" fetch-onnx-linux generic -- npm run fetch:onnxruntime
+
+      - name: cargo clippy (workspace)
+        working-directory: app/crates
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" cargo-clippy-linux rustc -- cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: cargo test (workspace)
+        working-directory: app/crates
+        env:
+          LD_LIBRARY_PATH: ${{ github.workspace }}/app/crates/thirdparty/ffmpeg-linux64-lgpl-shared/lib
+          ORT_DYLIB_PATH: ${{ github.workspace }}/app/electron/native/bin/linux-x64/libonnxruntime.so
+          OPENSCREEN_REQUIRE_CPU_BACKEND: "1"
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" cargo-test-linux rustc -- cargo test --workspace
+
+      - name: Build Linux packages (unsigned)
+        working-directory: app
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" build-linux generic -- npm run build:linux -- --publish never
+
+      - name: Verify every Linux format was produced
+        working-directory: app
+        shell: bash
+        run: |
+          MISSING=()
+          for ext in AppImage deb pacman rpm; do
+            COUNT="$(find release -type f -name "*.${ext}" -printf . | wc -c)"
+            if [[ "$COUNT" -eq 0 ]]; then MISSING+=("$ext"); fi
+          done
+          if [[ "${#MISSING[@]}" -gt 0 ]]; then
+            echo "::error::No artifact produced for: ${MISSING[*]}"
+            exit 1
+          fi
+
+      - name: Upload draft release assets
+        if: inputs.mode == 'draft'
+        working-directory: app
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DRAFT_TAG: ${{ inputs.draft_tag }}
+        run: |
+          set -euo pipefail
+          IS_DRAFT="$(gh release view "$DRAFT_TAG" -R "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)"
+          if [[ "$IS_DRAFT" != "true" ]]; then
+            echo "::error::${DRAFT_TAG} must still be a draft release before upload (isDraft=${IS_DRAFT})"
+            exit 1
+          fi
+          FILES=()
+          while IFS= read -r -d '' f; do FILES+=("$f"); done < <(find release -type f \( -name '*.AppImage' -o -name '*.AppImage.zsync' -o -name '*.deb' -o -name '*.rpm' -o -name '*.pacman' \) -print0)
+          test "${#FILES[@]}" -gt 0
+          gh release upload "$DRAFT_TAG" -R "$GITHUB_REPOSITORY" "${FILES[@]}" --clobber
+
+      - name: Pack encrypted private logs
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/pack-encrypted-private-logs.sh" \
+            "$GITHUB_WORKSPACE/.github/public-ci/log-recipient.pem" \
+            "${RUNNER_TEMP}/private-logs-${{ github.job }}.cms"
+
+      - name: Upload encrypted private logs
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: private-logs-${{ github.job }}-x64-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/private-logs-${{ github.job }}.cms
+          if-no-files-found: error
+          retention-days: 3
+
+  linux-x64-draft:
+    name: Linux x64 (draft upload)
+    if: (inputs.platform == 'all' || inputs.platform == 'linux') && inputs.mode == 'draft'
+    needs:
+      - gate
+      - whisper-stt-linux-x64
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+    permissions:
+      contents: write
+    steps: *linux-x64-build-steps
+
+  linux-arm64-validate:
+    name: Linux arm64 (validate)
+    if: (inputs.platform == 'all' || inputs.platform == 'linux') && inputs.mode == 'validate'
+    needs: gate
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 180
+    permissions:
+      contents: read
+    steps: &linux-arm64-build-steps
+      - name: Checkout public CI scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            .github/public-ci/scripts
+            .github/public-ci/log-recipient.pem
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Checkout app source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: produtoramaxvision/clipey-app
+          ref: ${{ inputs.ref }}
+          ssh-key: ${{ secrets.CLIPEY_APP_DEPLOY_KEY }}
+          persist-credentials: false
+          path: app
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: app/.nvmrc
+
+      - name: Check the runner architecture
+        shell: bash
+        run: |
+          HOST="$(node -p process.arch)"
+          [ "$HOST" = "arm64" ] || { echo "::error::linux arm64 job must run on arm64, got $HOST"; exit 1; }
+
+      - name: Install npm dependencies
+        working-directory: app
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" linux-arm64-npm-ci generic -- npm ci
+
+      - name: Install Linux packaging dependencies
+        run: sudo apt-get update && sudo apt-get install -y libarchive-tools rpm zsync
+
+      - name: Install patchelf
+        run: |
+          curl -fsSLo /tmp/patchelf.tar.gz \
+            https://github.com/NixOS/patchelf/releases/download/0.18.0/patchelf-0.18.0-aarch64.tar.gz
+          echo "ae13e2effe077e829be759182396b931d8f85cfb9cfe9d49385516ea367ef7b2  /tmp/patchelf.tar.gz" | sha256sum -c -
+          mkdir -p ~/.local/bin
+          tar -xzf /tmp/patchelf.tar.gz -C /tmp ./bin/patchelf
+          mv /tmp/bin/patchelf ~/.local/bin/patchelf
+          ~/.local/bin/patchelf --version
+
+      - name: Install libclang and Mesa Vulkan drivers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libclang-dev mesa-vulkan-drivers
+
+      - name: Install Ninja
+        run: sudo apt-get install -y ninja-build build-essential
+
+      - name: Install LunarG Vulkan SDK (linux-aarch64)
+        shell: bash
+        run: |
+          set -euo pipefail
+          VULKAN_SDK_VERSION=1.4.304.1
+          VULKAN_SDK_PARENT=/opt/vulkan-sdk
+          sudo mkdir -p "${VULKAN_SDK_PARENT}"
+          SDK_TAR="vulkansdk-linux-aarch64-${VULKAN_SDK_VERSION}.tar.gz"
+          curl -fsSL "https://sdk.lunarg.com/sdk/download/${VULKAN_SDK_VERSION}/linux/${SDK_TAR}" -o "/tmp/${SDK_TAR}"
+          sudo tar -xzf "/tmp/${SDK_TAR}" -C "${VULKAN_SDK_PARENT}"
+          echo "VULKAN_SDK=${VULKAN_SDK_PARENT}/${VULKAN_SDK_VERSION}" >> "$GITHUB_ENV"
+
+      - name: Put glslc on PATH
+        shell: bash
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC1091
+          source "${VULKAN_SDK}/setup-env.sh"
+          GLSLC="$(command -v glslc)"
+          file "${GLSLC}" | grep -qE 'ARM aarch64|aarch64'
+          echo "${VULKAN_SDK}/bin" >> "$GITHUB_PATH"
+          echo "GLSLC verified: ${GLSLC} ($(file -b "${GLSLC}"))"
+
+      - name: Install Vulkan loader native build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build pkg-config git python3 \
+            libx11-dev libxrandr-dev libxcb1-dev libwayland-dev
+
+      - name: Ensure Rust toolchain
+        run: |
+          if [[ ! -x "$HOME/.cargo/bin/cargo" ]]; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+          fi
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          "$HOME/.cargo/bin/cargo" --version
+
+      - name: Resolve the toolchain paths
+        run: |
+          echo "FFMPEG_DIR=$GITHUB_WORKSPACE/app/crates/thirdparty/ffmpeg-linuxarm64-lgpl-shared" >> "$GITHUB_ENV"
+          libclang=$(ls -1 /usr/lib/llvm-*/lib/libclang.so 2>/dev/null | sort -V | tail -1)
+          test -n "$libclang" || { echo "libclang not found"; exit 1; }
+          echo "LIBCLANG_PATH=$(dirname "$libclang")" >> "$GITHUB_ENV"
+
+      - name: Build whisper-stt binaries
+        working-directory: app
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" whisper-stt-build-linux-arm64 generic -- bash scripts/build-whisper-stt.sh
+
+      - name: Vendor pinned ffmpeg SDK
+        working-directory: app
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" fetch-ffmpeg-sdk-linux-arm64 generic -- npm run fetch:ffmpeg:sdk
+
+      - name: Stage ONNX Runtime for compositor tests
+        working-directory: app
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" fetch-onnx-linux-arm64 generic -- npm run fetch:onnxruntime
+
+      - name: cargo clippy (workspace)
+        working-directory: app/crates
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" cargo-clippy-linux-arm64 rustc -- cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: cargo test (workspace)
+        working-directory: app/crates
+        env:
+          LD_LIBRARY_PATH: ${{ github.workspace }}/app/crates/thirdparty/ffmpeg-linuxarm64-lgpl-shared/lib
+          ORT_DYLIB_PATH: ${{ github.workspace }}/app/electron/native/bin/linux-arm64/libonnxruntime.so
+          OPENSCREEN_REQUIRE_CPU_BACKEND: "1"
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" cargo-test-linux-arm64 rustc -- cargo test --workspace
+
+      - name: Build Linux packages (unsigned)
+        working-directory: app
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" build-linux-arm64 generic -- npm run build:linux -- --publish never
+
+      - name: Verify every Linux format was produced
+        working-directory: app
+        shell: bash
+        run: |
+          MISSING=()
+          for ext in AppImage deb pacman rpm; do
+            COUNT="$(find release -type f -name "*.${ext}" -printf . | wc -c)"
+            if [[ "$COUNT" -eq 0 ]]; then MISSING+=("$ext"); fi
+          done
+          if [[ "${#MISSING[@]}" -gt 0 ]]; then
+            echo "::error::No artifact produced for: ${MISSING[*]}"
+            exit 1
+          fi
+
+      - name: Upload draft release assets
+        if: inputs.mode == 'draft'
+        working-directory: app
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DRAFT_TAG: ${{ inputs.draft_tag }}
+        run: |
+          set -euo pipefail
+          IS_DRAFT="$(gh release view "$DRAFT_TAG" -R "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)"
+          if [[ "$IS_DRAFT" != "true" ]]; then
+            echo "::error::${DRAFT_TAG} must still be a draft release before upload (isDraft=${IS_DRAFT})"
+            exit 1
+          fi
+          FILES=()
+          while IFS= read -r -d '' f; do FILES+=("$f"); done < <(find release -type f \( -name '*.AppImage' -o -name '*.AppImage.zsync' -o -name '*.deb' -o -name '*.rpm' -o -name '*.pacman' \) -print0)
+          test "${#FILES[@]}" -gt 0
+          gh release upload "$DRAFT_TAG" -R "$GITHUB_REPOSITORY" "${FILES[@]}" --clobber
+
+      - name: Pack encrypted private logs
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/pack-encrypted-private-logs.sh" \
+            "$GITHUB_WORKSPACE/.github/public-ci/log-recipient.pem" \
+            "${RUNNER_TEMP}/private-logs-${{ github.job }}.cms"
+
+      - name: Upload encrypted private logs
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: private-logs-${{ github.job }}-arm64-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/private-logs-${{ github.job }}.cms
+          if-no-files-found: error
+          retention-days: 3
+
+  linux-arm64-draft:
+    name: Linux arm64 (draft upload)
+    if: (inputs.platform == 'all' || inputs.platform == 'linux') && inputs.mode == 'draft'
+    needs: gate
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 180
+    permissions:
+      contents: write
+    steps: *linux-arm64-build-steps

@@ -41,9 +41,9 @@ export function filterPrivateLog(text, tool) {
 
 	if (tool === "vitest") {
 		for (const line of lines) {
-			if (VITEST_FAIL.test(line)) {
-				out.push(line);
-			}
+			if (!VITEST_FAIL.test(line)) continue;
+			const file = line.match(/^ FAIL\s+(\S+)/);
+			if (file) out.push(` FAIL  ${file[1]}`);
 		}
 		return out;
 	}
