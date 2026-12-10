@@ -307,12 +307,22 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ninja-build build-essential
 
+      # The repository allows GitHub-owned actions only, so the LunarG SDK is
+      # fetched directly and pinned by SHA-256 (1.4.304.1, linux x86_64 tarball).
       - name: Install Vulkan SDK
-        uses: jakoch/install-vulkan-sdk-action@d17de7e2f5e50efb5d2123efed18497d3c58c533 # v1.7.0
-        with:
-          vulkan_version: 1.4.304.1
-          install_runtime: false
-          cache: false
+        shell: bash
+        run: |
+          set -euo pipefail
+          VK_VER=1.4.304.1
+          VK_SHA=92d698f12a968b024e2b593037830262785b2b734553683457719d4da7c5b0d6
+          VK_DIR="${RUNNER_TEMP}/VulkanSDK"
+          mkdir -p "${VK_DIR}"
+          curl -fsSL --retry 3 -o "${RUNNER_TEMP}/vulkansdk.tar.xz" \
+            "https://sdk.lunarg.com/sdk/download/${VK_VER}/linux/vulkansdk-linux-x86_64-${VK_VER}.tar.xz"
+          echo "${VK_SHA}  ${RUNNER_TEMP}/vulkansdk.tar.xz" | sha256sum -c -
+          tar -xJf "${RUNNER_TEMP}/vulkansdk.tar.xz" -C "${VK_DIR}"
+          rm -f "${RUNNER_TEMP}/vulkansdk.tar.xz"
+          echo "VULKAN_SDK=${VK_DIR}/${VK_VER}/x86_64" >> "$GITHUB_ENV"
 
       - name: Put glslc on PATH
         shell: bash
@@ -434,12 +444,24 @@ jobs:
         working-directory: app
         run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" whisper-win32-x64-npm-ci generic -- npm ci
 
+      # GitHub-owned actions only: fetch the LunarG installer directly, pinned
+      # by SHA-256 (1.4.304.1, windows x64), and run its unattended install.
       - name: Install Vulkan SDK
-        uses: jakoch/install-vulkan-sdk-action@d17de7e2f5e50efb5d2123efed18497d3c58c533 # v1.7.0
-        with:
-          vulkan_version: 1.4.304.1
-          install_runtime: false
-          cache: false
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ver = '1.4.304.1'
+          $sha = '19CC78A4BA59FCD9339D83958E09662F8396A320E4A3E73660ED382627952BFB'
+          $exe = Join-Path $env:RUNNER_TEMP 'VulkanSDK-Installer.exe'
+          $root = "C:\VulkanSDK\$ver"
+          Invoke-WebRequest -Uri "https://sdk.lunarg.com/sdk/download/$ver/windows/VulkanSDK-$ver-Installer.exe" -OutFile $exe -MaximumRetryCount 3
+          $got = (Get-FileHash -Algorithm SHA256 -Path $exe).Hash
+          if ($got -ne $sha) { throw "Vulkan SDK installer SHA-256 mismatch: $got" }
+          $p = Start-Process -FilePath $exe -ArgumentList '--root', $root, '--accept-licenses', '--default-answer', '--confirm-command', 'install' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Vulkan SDK installer exit code $($p.ExitCode)" }
+          Remove-Item -Force $exe
+          if (-not (Test-Path (Join-Path $root 'Bin\glslc.exe'))) { throw "glslc.exe missing under $root\Bin" }
+          "VULKAN_SDK=$root" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Put glslc on PATH
         shell: bash
