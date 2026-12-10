@@ -771,7 +771,7 @@ jobs:
           ARCHIVE="$(find "$GITHUB_WORKSPACE/whisper-stt-dl" -name "whisper-stt-${TAG}.tar.gz" -print -quit)"
           [ -n "$ARCHIVE" ] || { echo "::error::whisper-stt-${TAG}.tar.gz missing from download"; exit 1; }
           TMP="$(mktemp -d)"
-          tar -xzf "$ARCHIVE" -C "$TMP"
+          tar -xzf - -C "$TMP" <"$ARCHIVE"  # stdin: GNU tar on Windows reads D:\... as host:path
           mkdir -p "$DEST"
           cp -v "${TMP}/whisper-stt-${TAG}"/* "$DEST/"
           BIN="$(find "$DEST" -maxdepth 1 -name 'whisper-stt-server*' -print -quit)"
@@ -1209,7 +1209,7 @@ jobs:
           ARCHIVE="$(find "$GITHUB_WORKSPACE/whisper-stt-dl" -name "whisper-stt-${TAG}.tar.gz" -print -quit)"
           [ -n "$ARCHIVE" ] || { echo "::error::whisper-stt-${TAG}.tar.gz missing from download"; exit 1; }
           TMP="$(mktemp -d)"
-          tar -xzf "$ARCHIVE" -C "$TMP"
+          tar -xzf - -C "$TMP" <"$ARCHIVE"  # stdin: GNU tar on Windows reads D:\... as host:path
           mkdir -p "$DEST"
           cp -v "${TMP}/whisper-stt-${TAG}"/* "$DEST/"
           BIN="$(find "$DEST" -maxdepth 1 -name 'whisper-stt-server*' -print -quit)"
@@ -1454,7 +1454,7 @@ jobs:
           ARCHIVE="$(find "$GITHUB_WORKSPACE/whisper-stt-dl" -name "whisper-stt-${TAG}.tar.gz" -print -quit)"
           [ -n "$ARCHIVE" ] || { echo "::error::whisper-stt-${TAG}.tar.gz missing from download"; exit 1; }
           TMP="$(mktemp -d)"
-          tar -xzf "$ARCHIVE" -C "$TMP"
+          tar -xzf - -C "$TMP" <"$ARCHIVE"  # stdin: GNU tar on Windows reads D:\... as host:path
           mkdir -p "$DEST"
           cp -v "${TMP}/whisper-stt-${TAG}"/* "$DEST/"
           BIN="$(find "$DEST" -maxdepth 1 -name 'whisper-stt-server*' -print -quit)"
