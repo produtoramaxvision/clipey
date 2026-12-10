@@ -55,6 +55,12 @@ env:
   NO_COLOR: 1
   RUST_BACKTRACE: 0
 
+# Windows runners default to pwsh, where "$GITHUB_WORKSPACE" is empty; every step that
+# needs PowerShell says `shell: pwsh` itself.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   gate:
     name: Validate inputs
