@@ -1605,26 +1605,58 @@ jobs:
       - name: Install Ninja
         run: sudo apt-get install -y ninja-build build-essential
 
-      - name: Install LunarG Vulkan SDK (linux-aarch64)
+      # LunarG publishes no Linux aarch64 SDK, and Ubuntu 22.04 packages no glslc. Build the
+      # 1.4.304.1 SDK pieces whisper's Vulkan backend needs from the Khronos/Google sources,
+      # each pinned to a commit: Vulkan-Headers, SPIRV-Headers and Vulkan-Loader at their
+      # vulkan-sdk-1.4.304.1 tags, and shaderc v2024.4 (glslc; its DEPS pin glslang/SPIRV-Tools).
+      - name: Build Vulkan SDK 1.4.304.1 parts from source (linux-aarch64)
         shell: bash
         run: |
           set -euo pipefail
-          VULKAN_SDK_VERSION=1.4.304.1
-          VULKAN_SDK_PARENT=/opt/vulkan-sdk
-          sudo mkdir -p "${VULKAN_SDK_PARENT}"
-          SDK_TAR="vulkansdk-linux-aarch64-${VULKAN_SDK_VERSION}.tar.gz"
-          curl -fsSL "https://sdk.lunarg.com/sdk/download/${VULKAN_SDK_VERSION}/linux/${SDK_TAR}" -o "/tmp/${SDK_TAR}"
-          sudo tar -xzf "/tmp/${SDK_TAR}" -C "${VULKAN_SDK_PARENT}"
-          echo "VULKAN_SDK=${VULKAN_SDK_PARENT}/${VULKAN_SDK_VERSION}" >> "$GITHUB_ENV"
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build pkg-config git python3 file \
+            libx11-dev libxrandr-dev libxcb1-dev libwayland-dev
+          PREFIX=/opt/vulkan-sdk/1.4.304.1
+          SRC="${RUNNER_TEMP}/vk-src"
+          sudo mkdir -p "${PREFIX}"
+          sudo chown "$(id -u):$(id -g)" "${PREFIX}"
+          mkdir -p "${SRC}"
+          fetch() { # <repo> <commit> <dir>
+            git init -q "${SRC}/$3"
+            git -C "${SRC}/$3" fetch -q --depth 1 "https://github.com/$1" "$2"
+            git -C "${SRC}/$3" checkout -q FETCH_HEAD
+            test "$(git -C "${SRC}/$3" rev-parse HEAD)" = "$2"
+          }
+          fetch KhronosGroup/Vulkan-Headers d4a196d8c84e032d27f999adcea3075517c1c97f headers
+          fetch KhronosGroup/SPIRV-Headers 3f17b2af6784bfa2c5aa5dbb8e0e74a607dd8b3b spirv-headers
+          fetch KhronosGroup/Vulkan-Loader 6a6878c614c8c6dbe81ee7a9f1176bdb52dc7dd7 loader
+          fetch google/shaderc caa54d9779d5605aca4e1a0c0c962a3d8f4aeb31 shaderc
+          for p in headers spirv-headers; do
+            cmake -S "${SRC}/$p" -B "${SRC}/$p/build" -G Ninja -DCMAKE_INSTALL_PREFIX="${PREFIX}"
+            cmake --install "${SRC}/$p/build"
+          done
+          cmake -S "${SRC}/loader" -B "${SRC}/loader/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX="${PREFIX}" -DVULKAN_HEADERS_INSTALL_DIR="${PREFIX}" -DBUILD_TESTS=OFF
+          cmake --build "${SRC}/loader/build"
+          cmake --install "${SRC}/loader/build"
+          (cd "${SRC}/shaderc" && python3 utils/git-sync-deps)
+          cmake -S "${SRC}/shaderc" -B "${SRC}/shaderc/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DSHADERC_SKIP_TESTS=ON -DSHADERC_SKIP_EXAMPLES=ON -DSHADERC_SKIP_COPYRIGHT_CHECK=ON
+          cmake --build "${SRC}/shaderc/build" --target glslc_exe
+          install -D -m 0755 "${SRC}/shaderc/build/glslc/glslc" "${PREFIX}/bin/glslc"
+          rm -rf -- "${SRC:?}"
+          echo "VULKAN_SDK=${PREFIX}" >> "$GITHUB_ENV"
+          echo "PKG_CONFIG_PATH=${PREFIX}/lib/pkgconfig:${PREFIX}/lib/aarch64-linux-gnu/pkgconfig${PKG_CONFIG_PATH:+:${PKG_CONFIG_PATH}}" >> "$GITHUB_ENV"
+          echo "CMAKE_PREFIX_PATH=${PREFIX}${CMAKE_PREFIX_PATH:+:${CMAKE_PREFIX_PATH}}" >> "$GITHUB_ENV"
 
       - name: Put glslc on PATH
         shell: bash
         run: |
           set -euo pipefail
-          # shellcheck disable=SC1091
-          source "${VULKAN_SDK}/setup-env.sh"
-          GLSLC="$(command -v glslc)"
+          GLSLC="${VULKAN_SDK}/bin/glslc"
           file "${GLSLC}" | grep -qE 'ARM aarch64|aarch64'
+          "${GLSLC}" --version
+          pkg-config --modversion vulkan
           echo "${VULKAN_SDK}/bin" >> "$GITHUB_PATH"
           echo "GLSLC verified: ${GLSLC} ($(file -b "${GLSLC}"))"
 

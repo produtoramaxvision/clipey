@@ -12,7 +12,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 mkdir -p "$LOG_DIR"
 touch "${LOG_DIR}/.gitkeep"
 
-tar -cf "$CLEAR_TAR" -C "$RUNNER_TEMP" private-logs
+# Relative names only: GNU tar on Windows reads "D:\a\..." as host:path (remote archive).
+(cd "$RUNNER_TEMP" && tar -cf private-logs-clear.tar private-logs)
 
 openssl cms -encrypt -binary -aes256 -outform DER \
 	-in "$CLEAR_TAR" -out "$OUT_CMS" -recip "$RECIP_CERT"
@@ -25,7 +26,7 @@ if [[ "$FIRST_BYTE" != "30" ]]; then
 	exit 1
 fi
 
-if tar -tf "$OUT_CMS" >/dev/null 2>&1; then
+if tar -tf - <"$OUT_CMS" >/dev/null 2>&1; then
 	echo "::error::encrypted log artifact must not be readable as tar"
 	exit 1
 fi
