@@ -503,7 +503,7 @@ jobs:
           mkdir -p "$BAG"
           shopt -s nullglob
           copied=0
-          for pattern in 'whisper-stt-server*' 'libwhisper*' 'libggml*'; do
+          for pattern in 'whisper-stt-server*' 'whisper.dll' 'ggml*.dll' 'parakeet.dll'; do  # Windows DLL names, as scripts/build-whisper-stt.sh stages them
             for item in "${SRC}/"${pattern}; do
               cp -av "$item" "$BAG/"
               copied=1
@@ -527,7 +527,7 @@ jobs:
           while IFS= read -r -d '' entry; do
             base="$(basename "$entry")"
             case "$base" in
-              whisper-stt-server*|libwhisper*|libggml*) ;;
+              whisper-stt-server*|whisper.dll|ggml*.dll|parakeet.dll) ;;
               *)
                 echo "::error::whisper artifact contains disallowed file: ${base}"
                 exit 1
