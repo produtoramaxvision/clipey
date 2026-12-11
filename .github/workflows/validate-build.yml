@@ -1240,6 +1240,21 @@ jobs:
         working-directory: app
         run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" fetch-ffmpeg-win generic -- npm run fetch:ffmpeg
 
+      # The compositor test binaries load the vendored ffmpeg DLLs at start-up; without their bin/ on PATH every test
+      # executable exits 0xc0000135 (STATUS_DLL_NOT_FOUND). crates/README.md does the same through x.bat.
+      - name: Put the vendored ffmpeg DLLs on PATH
+        working-directory: app
+        shell: bash
+        run: |
+          set -euo pipefail
+          found=0
+          for d in crates/thirdparty/ffmpeg-*-lgpl-shared/bin; do
+            [ -d "$d" ] || continue
+            cygpath -w "$PWD/$d" >> "$GITHUB_PATH"
+            found=1
+          done
+          [ "$found" = 1 ] || { echo "::error::no vendored ffmpeg bin/ under crates/thirdparty"; exit 1; }
+
       - name: Stage ONNX Runtime for compositor tests
         working-directory: app
         run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" fetch-onnx-win generic -- npm run fetch:onnxruntime
