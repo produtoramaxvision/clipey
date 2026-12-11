@@ -356,7 +356,9 @@ jobs:
           mkdir -p "$BAG"
           shopt -s nullglob
           copied=0
-          for pattern in 'whisper-stt-server*' 'libwhisper*' 'libggml*'; do
+          # libgomp.so.1: build-whisper-stt.sh stages GCC's OpenMP runtime beside the binaries on Linux (the AppImage
+          # has no dependency mechanism); verify-whisper-stt-staged.sh requires it.
+          for pattern in 'whisper-stt-server*' 'libwhisper*' 'libggml*' 'libgomp.so.1'; do
             for item in "${SRC}/"${pattern}; do
               cp -av "$item" "$BAG/"
               copied=1
@@ -380,7 +382,7 @@ jobs:
           while IFS= read -r -d '' entry; do
             base="$(basename "$entry")"
             case "$base" in
-              whisper-stt-server*|libwhisper*|libggml*) ;;
+              whisper-stt-server*|libwhisper*|libggml*|libgomp.so.1) ;;
               *)
                 echo "::error::whisper artifact contains disallowed file: ${base}"
                 exit 1
