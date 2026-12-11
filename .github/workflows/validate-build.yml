@@ -672,7 +672,13 @@ jobs:
       - name: cargo test (compositor, Intel)
         if: matrix.arch == 'x64'
         working-directory: app/crates
-        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" cargo-test-compositor-x64 rustc -- cargo test -p openscreen-compositor --lib --tests
+        run: |
+          set -euo pipefail
+          # The faststart test generates its fixture with the vendored ffmpeg binary (the arm64 job uses Homebrew's).
+          MAC_FFMPEG_DIR="$(ls -d "$GITHUB_WORKSPACE"/app/crates/thirdparty/ffmpeg-*-macos64-lgpl-shared | head -1)"
+          test -x "$MAC_FFMPEG_DIR/bin/ffmpeg"
+          export MAC_FFMPEG_DIR
+          bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" cargo-test-compositor-x64 rustc -- cargo test -p openscreen-compositor --lib --tests
 
       - name: Pack encrypted private logs
         if: always()
