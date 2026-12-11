@@ -637,6 +637,10 @@ jobs:
           MAC_FFMPEG_DIR: /opt/homebrew/opt/ffmpeg
         run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" cargo-build-napi-arm64 rustc -- cargo build -p compositor-view-napi --release
 
+      - name: Install nasm (libvpx x86_64 SIMD, Intel tests)
+        if: matrix.arch == 'x64'
+        run: brew install nasm
+
       - name: Vendor LGPL ffmpeg (Intel tests)
         if: matrix.arch == 'x64'
         working-directory: app
@@ -841,6 +845,10 @@ jobs:
         run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" build-native-mac generic -- npm run build:native:mac
         env:
           CLIPEY_MAC_HELPER_ARCHS: ${{ matrix.arch }}
+
+      - name: Install nasm (libvpx x86_64 SIMD)
+        if: matrix.arch == 'x64'
+        run: brew install nasm
 
       - name: Vendor LGPL ffmpeg
         working-directory: app
