@@ -1298,6 +1298,18 @@ jobs:
         working-directory: app/crates
         run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" cargo-clippy-win rustc -- cargo clippy --workspace --all-targets -- -D warnings
 
+      # Diagnostic for the Windows arm64 stack overflow in tests/cursor_model_render.rs: one test at a time, so libtest
+      # prints each test's name before it runs and the log names the one that crashes. Does not gate the job; the
+      # workspace step below still runs the binary normally.
+      - name: cursor_model_render one test at a time (arm64 diagnostic)
+        if: matrix.arch == 'arm64'
+        continue-on-error: true
+        working-directory: app/crates
+        env:
+          ORT_DYLIB_PATH: ${{ github.workspace }}/app/electron/native/bin/win32-${{ matrix.arch }}/onnxruntime.dll
+          RUST_BACKTRACE: "1"
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" cursor-model-diag-win rustc -- cargo test -p openscreen-compositor --test cursor_model_render -- --test-threads=1 --nocapture
+
       - name: cargo test (workspace)
         working-directory: app/crates
         env:
