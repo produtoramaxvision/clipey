@@ -344,6 +344,22 @@ jobs:
         working-directory: app
         run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" whisper-stt-build-linux-x64 generic -- bash scripts/build-whisper-stt.sh
 
+      # The app configures the helper with CLIPEY_WHISPER_* and needs it to exit when the app dies
+      # (PR_SET_PDEATHSIG + getppid poll on Linux). Both were lost once in a merge (12/12), and only a run of
+      # the real binary shows them. The model is whisper.cpp's small test model fetched by the build.
+      - name: Check whisper-stt lifecycle (env names, exit when the app dies)
+        working-directory: app
+        shell: bash
+        run: |
+          set -euo pipefail
+          MODEL="$(find .cache/whisper-stt-build -path '*/_deps/whisper-src/models/for-tests-ggml-small.bin' -print -quit)"
+          if [ -z "$MODEL" ]; then
+            echo "::error::for-tests-ggml-small.bin not found under .cache/whisper-stt-build"
+            exit 1
+          fi
+          bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" whisper-stt-lifecycle-linux-x64 generic -- \
+            node scripts/test-whisper-stt-lifecycle.mjs --exe electron/native/bin/linux-x64/whisper-stt-server --model "$MODEL"
+
       - name: Stage binaries for upload
         working-directory: app
         shell: bash
