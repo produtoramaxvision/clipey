@@ -1248,10 +1248,6 @@ jobs:
           [ -n "$BIN" ] || { echo "::error::no whisper-stt-server in ${DEST}"; exit 1; }
           bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/verify-whisper-stt-staged.sh" "${TAG}" "$DEST"
 
-      - name: Build Windows native helpers
-        working-directory: app
-        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" build-native-win generic -- npm run ${{ matrix.arch == 'arm64' && 'build:native:win:arm64' || 'build:native:win' }}
-
       - name: Vendor pinned ffmpeg
         working-directory: app
         run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" fetch-ffmpeg-win generic -- npm run fetch:ffmpeg
@@ -1270,6 +1266,29 @@ jobs:
             found=1
           done
           [ "$found" = 1 ] || { echo "::error::no vendored ffmpeg bin/ under crates/thirdparty"; exit 1; }
+          # mf_encoder_color_test (run by the native build below) encodes through Media Foundation and reads the
+          # result back with ffprobe/ffmpeg; without them on PATH it prints SKIP and checks nothing.
+          for tool in ffmpeg ffprobe; do
+            ls crates/thirdparty/ffmpeg-*-lgpl-shared/bin/"${tool}.exe" >/dev/null 2>&1               || { echo "::error::vendored ffmpeg has no ${tool}.exe"; exit 1; }
+          done
+
+      # After the ffmpeg PATH step: the helper build runs the native test executables, and the Media Foundation
+      # encoder tests need ffprobe/ffmpeg to inspect what they wrote.
+      - name: Build Windows native helpers
+        working-directory: app
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" build-native-win generic -- npm run ${{ matrix.arch == 'arm64' && 'build:native:win:arm64' || 'build:native:win' }}
+
+      - name: Check the Media Foundation encoder tests ran
+        shell: bash
+        run: |
+          set -euo pipefail
+          LOG="${RUNNER_TEMP}/private-logs/build-native-win.log"
+          test -f "$LOG"
+          if grep -q "SKIP mf-encoder-color" "$LOG"; then
+            echo "::error::mf_encoder_color_test skipped its encoder checks (ffprobe/ffmpeg not found)"
+            exit 1
+          fi
+          grep -q "Passed .*mf_encoder_color_test" "$LOG"             || { echo "::error::mf_encoder_color_test did not report Passed"; exit 1; }
 
       - name: Stage ONNX Runtime for compositor tests
         working-directory: app
