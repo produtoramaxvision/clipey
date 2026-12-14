@@ -707,6 +707,7 @@ jobs:
           name: private-logs-${{ github.job }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/private-logs-${{ github.job }}.cms
           if-no-files-found: error
+          retention-days: 3
 
   macos-compositor-test:
     name: macOS compositor test (${{ matrix.arch }})
