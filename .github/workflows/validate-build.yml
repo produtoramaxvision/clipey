@@ -126,19 +126,6 @@ jobs:
               ;;
           esac
 
-      - name: Assert target release is a draft
-        if: inputs.mode == 'draft'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          DRAFT_TAG: ${{ inputs.draft_tag }}
-        run: |
-          set -euo pipefail
-          IS_DRAFT="$(gh release view "$DRAFT_TAG" -R "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)"
-          if [[ "$IS_DRAFT" != "true" ]]; then
-            echo "::error::${DRAFT_TAG} must be an existing draft release (isDraft=${IS_DRAFT})"
-            exit 1
-          fi
-
       - name: Pack encrypted private logs
         if: always()
         shell: bash
@@ -156,6 +143,30 @@ jobs:
           path: ${{ runner.temp }}/private-logs-${{ github.job }}.cms
           if-no-files-found: error
           retention-days: 3
+
+  draft-target:
+    name: Assert draft release
+    if: inputs.mode == 'draft'
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Draft releases are visible only to tokens with push access, so this read-only
+    # check needs contents: write. It reads the release and never changes it.
+    permissions:
+      contents: write
+    steps:
+      - name: Assert target release is a draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DRAFT_TAG: ${{ inputs.draft_tag }}
+        run: |
+          set -euo pipefail
+          IS_DRAFT="$(gh release view "$DRAFT_TAG" -R "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)"
+          if [[ "$IS_DRAFT" != "true" ]]; then
+            echo "::error::${DRAFT_TAG} must be an existing draft release (isDraft=${IS_DRAFT})"
+            exit 1
+          fi
+
 
   whisper-stt:
     name: whisper-stt ${{ matrix.tag }}
@@ -1277,6 +1288,7 @@ jobs:
     if: (inputs.platform == 'all' || inputs.platform == 'macos') && inputs.mode == 'draft'
     needs:
       - gate
+      - draft-target
       - whisper-stt
       - macos-compositor-test
     runs-on: ${{ matrix.arch == 'x64' && 'macos-15-intel' || 'macos-latest' }}
@@ -1587,6 +1599,7 @@ jobs:
     if: (inputs.platform == 'all' || inputs.platform == 'windows') && inputs.mode == 'draft'
     needs:
       - gate
+      - draft-target
       - whisper-stt-win32-x64
       - whisper-stt-win32-arm64
     runs-on: ${{ matrix.arch == 'arm64' && 'windows-11-arm' || 'windows-latest' }}
@@ -1790,6 +1803,7 @@ jobs:
     if: (inputs.platform == 'all' || inputs.platform == 'linux') && inputs.mode == 'draft'
     needs:
       - gate
+      - draft-target
       - whisper-stt-linux-x64
     runs-on: ubuntu-22.04
     timeout-minutes: 180
@@ -2066,7 +2080,9 @@ jobs:
   linux-arm64-draft:
     name: Linux arm64 (draft upload)
     if: (inputs.platform == 'all' || inputs.platform == 'linux') && inputs.mode == 'draft'
-    needs: gate
+    needs:
+      - gate
+      - draft-target
     runs-on: ubuntu-22.04-arm
     timeout-minutes: 180
     permissions:
