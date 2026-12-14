@@ -893,6 +893,18 @@ jobs:
         working-directory: app
         run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" vitest-branding vitest -- npx vitest --run electron/branding.test.ts
 
+      # Same contract as build.yml: draft builds (a release candidate) fail when any OAuth
+      # client value is missing; validate builds only warn. The script prints names, never values.
+      - name: Check OAuth client configuration
+        working-directory: app
+        env:
+          RELEASE_TAG: ${{ inputs.mode == 'draft' && inputs.draft_tag || '' }}
+          CLIPEY_GOOGLE_CLIENT_ID: ${{ secrets.CLIPEY_GOOGLE_CLIENT_ID }}
+          CLIPEY_GOOGLE_CLIENT_SECRET: ${{ secrets.CLIPEY_GOOGLE_CLIENT_SECRET }}
+          CLIPEY_TIKTOK_CLIENT_KEY: ${{ secrets.CLIPEY_TIKTOK_CLIENT_KEY }}
+          CLIPEY_META_CONFIG_ID: ${{ secrets.CLIPEY_META_CONFIG_ID }}
+        run: bash .github/scripts/check-release-oauth.sh
+
       - name: Check the runner architecture
         shell: bash
         run: |
@@ -965,6 +977,11 @@ jobs:
       - name: Build Vite + Electron
         working-directory: app
         run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" tsc-vite-build tsc -- bash -c "npx tsc && npx vite build"
+        env:
+          CLIPEY_GOOGLE_CLIENT_ID: ${{ secrets.CLIPEY_GOOGLE_CLIENT_ID }}
+          CLIPEY_GOOGLE_CLIENT_SECRET: ${{ secrets.CLIPEY_GOOGLE_CLIENT_SECRET }}
+          CLIPEY_TIKTOK_CLIENT_KEY: ${{ secrets.CLIPEY_TIKTOK_CLIENT_KEY }}
+          CLIPEY_META_CONFIG_ID: ${{ secrets.CLIPEY_META_CONFIG_ID }}
 
       - name: Verify the packaged preload
         working-directory: app
@@ -1319,6 +1336,18 @@ jobs:
         working-directory: app
         run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" vitest-branding-win vitest -- npx vitest --run electron/branding.test.ts
 
+      # Same contract as build.yml: draft builds (a release candidate) fail when any OAuth
+      # client value is missing; validate builds only warn. The script prints names, never values.
+      - name: Check OAuth client configuration
+        working-directory: app
+        env:
+          RELEASE_TAG: ${{ inputs.mode == 'draft' && inputs.draft_tag || '' }}
+          CLIPEY_GOOGLE_CLIENT_ID: ${{ secrets.CLIPEY_GOOGLE_CLIENT_ID }}
+          CLIPEY_GOOGLE_CLIENT_SECRET: ${{ secrets.CLIPEY_GOOGLE_CLIENT_SECRET }}
+          CLIPEY_TIKTOK_CLIENT_KEY: ${{ secrets.CLIPEY_TIKTOK_CLIENT_KEY }}
+          CLIPEY_META_CONFIG_ID: ${{ secrets.CLIPEY_META_CONFIG_ID }}
+        run: bash .github/scripts/check-release-oauth.sh
+
       - name: Check the runner architecture
         shell: bash
         run: |
@@ -1450,6 +1479,11 @@ jobs:
       - name: Build Vite + Electron
         working-directory: app
         run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" tsc-vite-build-win tsc -- bash -c "npx tsc && npx vite build"
+        env:
+          CLIPEY_GOOGLE_CLIENT_ID: ${{ secrets.CLIPEY_GOOGLE_CLIENT_ID }}
+          CLIPEY_GOOGLE_CLIENT_SECRET: ${{ secrets.CLIPEY_GOOGLE_CLIENT_SECRET }}
+          CLIPEY_TIKTOK_CLIENT_KEY: ${{ secrets.CLIPEY_TIKTOK_CLIENT_KEY }}
+          CLIPEY_META_CONFIG_ID: ${{ secrets.CLIPEY_META_CONFIG_ID }}
 
       - name: Build mobile PWA
         working-directory: app
@@ -1603,6 +1637,18 @@ jobs:
         working-directory: app
         run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" linux-npm-ci generic -- npm ci
 
+      # Same contract as build.yml: draft builds (a release candidate) fail when any OAuth
+      # client value is missing; validate builds only warn. The script prints names, never values.
+      - name: Check OAuth client configuration
+        working-directory: app
+        env:
+          RELEASE_TAG: ${{ inputs.mode == 'draft' && inputs.draft_tag || '' }}
+          CLIPEY_GOOGLE_CLIENT_ID: ${{ secrets.CLIPEY_GOOGLE_CLIENT_ID }}
+          CLIPEY_GOOGLE_CLIENT_SECRET: ${{ secrets.CLIPEY_GOOGLE_CLIENT_SECRET }}
+          CLIPEY_TIKTOK_CLIENT_KEY: ${{ secrets.CLIPEY_TIKTOK_CLIENT_KEY }}
+          CLIPEY_META_CONFIG_ID: ${{ secrets.CLIPEY_META_CONFIG_ID }}
+        run: bash .github/scripts/check-release-oauth.sh
+
       - name: Install Linux packaging dependencies
         run: sudo apt-get update && sudo apt-get install -y libarchive-tools rpm zsync
 
@@ -1683,6 +1729,11 @@ jobs:
       - name: Build Linux packages (unsigned)
         working-directory: app
         run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" build-linux generic -- npm run build:linux -- --publish never
+        env:
+          CLIPEY_GOOGLE_CLIENT_ID: ${{ secrets.CLIPEY_GOOGLE_CLIENT_ID }}
+          CLIPEY_GOOGLE_CLIENT_SECRET: ${{ secrets.CLIPEY_GOOGLE_CLIENT_SECRET }}
+          CLIPEY_TIKTOK_CLIENT_KEY: ${{ secrets.CLIPEY_TIKTOK_CLIENT_KEY }}
+          CLIPEY_META_CONFIG_ID: ${{ secrets.CLIPEY_META_CONFIG_ID }}
 
       - name: Verify every Linux format was produced
         working-directory: app
@@ -1787,6 +1838,18 @@ jobs:
       - name: Install npm dependencies
         working-directory: app
         run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" linux-arm64-npm-ci generic -- npm ci
+
+      # Same contract as build.yml: draft builds (a release candidate) fail when any OAuth
+      # client value is missing; validate builds only warn. The script prints names, never values.
+      - name: Check OAuth client configuration
+        working-directory: app
+        env:
+          RELEASE_TAG: ${{ inputs.mode == 'draft' && inputs.draft_tag || '' }}
+          CLIPEY_GOOGLE_CLIENT_ID: ${{ secrets.CLIPEY_GOOGLE_CLIENT_ID }}
+          CLIPEY_GOOGLE_CLIENT_SECRET: ${{ secrets.CLIPEY_GOOGLE_CLIENT_SECRET }}
+          CLIPEY_TIKTOK_CLIENT_KEY: ${{ secrets.CLIPEY_TIKTOK_CLIENT_KEY }}
+          CLIPEY_META_CONFIG_ID: ${{ secrets.CLIPEY_META_CONFIG_ID }}
+        run: bash .github/scripts/check-release-oauth.sh
 
       - name: Install Linux packaging dependencies
         run: sudo apt-get update && sudo apt-get install -y libarchive-tools rpm zsync
@@ -1913,6 +1976,11 @@ jobs:
       - name: Build Linux packages (unsigned)
         working-directory: app
         run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" build-linux-arm64 generic -- npm run build:linux -- --publish never
+        env:
+          CLIPEY_GOOGLE_CLIENT_ID: ${{ secrets.CLIPEY_GOOGLE_CLIENT_ID }}
+          CLIPEY_GOOGLE_CLIENT_SECRET: ${{ secrets.CLIPEY_GOOGLE_CLIENT_SECRET }}
+          CLIPEY_TIKTOK_CLIENT_KEY: ${{ secrets.CLIPEY_TIKTOK_CLIENT_KEY }}
+          CLIPEY_META_CONFIG_ID: ${{ secrets.CLIPEY_META_CONFIG_ID }}
 
       - name: Verify every Linux format was produced
         working-directory: app
