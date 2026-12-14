@@ -1927,6 +1927,36 @@ jobs:
             exit 1
           fi
 
+      # P1 launch smoke (la-arm64-p1-smoke). Starts the unpacked arm64 app under Xvfb with
+      # the headless flags from AGENTS.md. `--version` is a real CLI switch: main.ts parses
+      # it before any window, loads the main bundle and prints app.getVersion(), so exit 0
+      # plus the package.json version proves the arm64 Electron binary and its main bundle
+      # start. It does not open a window. Uploads nothing. xvfb-run folds stderr into
+      # stdout, hence the exact-line match instead of comparing the whole output.
+      - name: Launch smoke (arm64 binary under Xvfb)
+        working-directory: app
+        shell: bash
+        env:
+          OPENSCREEN_DISABLE_CONTENT_PROTECTION: "1"
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y --no-install-recommends xvfb
+          BIN="$(find release -path '*/linux-arm64-unpacked/clipey' -type f -executable | head -1)"
+          test -n "$BIN" || { echo "::error::clipey executable missing from linux-arm64-unpacked"; exit 1; }
+          file -L "$BIN"
+          file -L "$BIN" | grep -q 'aarch64' || { echo "::error::$BIN is not an aarch64 binary"; exit 1; }
+          VERSION="$(node -p 'require("./package.json").version')"
+          if ! OUT="$(xvfb-run -a timeout 120 "$BIN" --no-sandbox --version 2>&1)"; then
+            echo "$OUT"
+            echo "::error::clipey --version failed or timed out under Xvfb"
+            exit 1
+          fi
+          echo "$OUT"
+          if ! printf '%s\n' "$OUT" | grep -Fxq "$VERSION"; then
+            echo "::error::expected a line equal to ${VERSION} from clipey --version"
+            exit 1
+          fi
+
       - name: Upload draft release assets
         if: inputs.mode == 'draft'
         working-directory: app
