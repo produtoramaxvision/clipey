@@ -2,6 +2,16 @@
 
 All notable user-visible changes to Clipey are documented here.
 
+## 1.16.1 (2026-12-14)
+
+Clipey 1.16.1 is a hotfix. The app itself does not change; the release build now ships Clipey's verified sign-in clients.
+
+### Fixed
+
+- YouTube sign-in uses Clipey's verified Google client, so the "unverified app" screen and the 100-user limit no longer apply.
+- TikTok sign-in uses the production TikTok app instead of the sandbox app, so any TikTok account can connect. TikTok's Direct Post review is still pending, so posts sent from Clipey to TikTok stay private until TikTok approves it; Clipey shows this in the export dialog.
+- Downloads: the official download page is https://clipey.com.br/download/.
+
 ## 1.16.0 (2026-12-14)
 
 Clipey 1.16.0 adds Linux arm64, a stronger Auto Clip, free automation tools and a safer MCP/CLI. It is built for Windows (x64 and Arm64), macOS (Apple Silicon and Intel) and Linux (x86_64 and arm64).
