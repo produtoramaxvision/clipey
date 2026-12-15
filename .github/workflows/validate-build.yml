@@ -1193,6 +1193,7 @@ jobs:
           node scripts/mac-update-feed.mjs describe "$ZIP" "$VERSION" \
             "${RELEASE_DIR}/update-info-${JOB_ARCH}.json"
           echo "zip_path=${ZIP}" >> "$GITHUB_OUTPUT"
+          echo "info_path=${RELEASE_DIR}/update-info-${JOB_ARCH}.json" >> "$GITHUB_OUTPUT"
 
       - name: Verify update ZIP
         if: inputs.mode == 'draft'
@@ -1254,16 +1255,19 @@ jobs:
           DRAFT_TAG: ${{ inputs.draft_tag }}
           DMG_PATH: ${{ steps.dmg.outputs.dmg_path }}
           ZIP_PATH: ${{ steps.update_zip.outputs.zip_path }}
+          INFO_PATH: ${{ steps.update_zip.outputs.info_path }}
         run: |
           set -euo pipefail
           test -f "$DMG_PATH"
           test -f "$ZIP_PATH"
+          test -f "$INFO_PATH"
           IS_DRAFT="$(gh release view "$DRAFT_TAG" -R "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)"
           if [[ "$IS_DRAFT" != "true" ]]; then
             echo "::error::${DRAFT_TAG} must still be a draft release before upload (isDraft=${IS_DRAFT})"
             exit 1
           fi
-          gh release upload "$DRAFT_TAG" -R "$GITHUB_REPOSITORY" "$DMG_PATH" "$ZIP_PATH" --clobber
+          # The sidecar is folded into latest-mac.yml by the update-feeds job, which then removes it.
+          gh release upload "$DRAFT_TAG" -R "$GITHUB_REPOSITORY" "$DMG_PATH" "$ZIP_PATH" "$INFO_PATH" --clobber
 
       - name: Pack encrypted private logs
         if: always()
@@ -1300,6 +1304,162 @@ jobs:
       matrix:
         arch: ${{ fromJSON((inputs.arch != 'both') && format('["{0}"]', inputs.arch) || '["arm64", "x64"]') }}
     steps: *macos-build-steps
+
+  update-feeds:
+    name: Update feeds (draft)
+    # electron-builder writes one latest.yml / latest-mac.yml per architecture job and both land
+    # on the same release path, so each job uploads a JSON sidecar instead and this job folds the
+    # pair into ONE feed. Without it a draft release carries sidecars and no feed, and the
+    # updater answers 404 on latest.yml. Linux needs no fold: its feeds are named per arch.
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && inputs.mode == 'draft' && (inputs.platform == 'all' || inputs.platform == 'macos' || inputs.platform == 'windows') }}
+    needs:
+      - gate
+      - draft-target
+      - macos-draft
+      - windows-draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout merge script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: produtoramaxvision/clipey-app
+          ref: ${{ inputs.ref }}
+          ssh-key: ${{ secrets.CLIPEY_APP_DEPLOY_KEY }}
+          persist-credentials: false
+          sparse-checkout: |
+            .nvmrc
+            scripts/mac-update-feed.mjs
+          sparse-checkout-cone-mode: false
+          path: app
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: app/.nvmrc
+
+      - name: Fold update sidecars into feeds
+        working-directory: app
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DRAFT_TAG: ${{ inputs.draft_tag }}
+        run: |
+          set -euo pipefail
+          IS_DRAFT="$(gh release view "$DRAFT_TAG" -R "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)"
+          if [[ "$IS_DRAFT" != "true" ]]; then
+            echo "::error::${DRAFT_TAG} must still be a draft release before upload (isDraft=${IS_DRAFT})"
+            exit 1
+          fi
+          WORK="$RUNNER_TEMP/update-feeds"
+          rm -rf "$WORK"; mkdir -p "$WORK"
+
+          # fold <label> <feed name> <x64 sidecar> <arm64 sidecar>
+          fold() {
+            local label="$1" feed="$2" x64="$3" arm64="$4"
+            local assets
+            assets="$(gh release view "$DRAFT_TAG" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
+            local have_x64=0 have_arm64=0
+            grep -qxF "$x64" <<<"$assets" && have_x64=1
+            grep -qxF "$arm64" <<<"$assets" && have_arm64=1
+            if [[ "$have_x64" -eq 0 && "$have_arm64" -eq 0 ]]; then
+              echo "::notice::${label}: no sidecars on ${DRAFT_TAG}; nothing to fold"
+              return 0
+            fi
+            if [[ "$have_x64" -eq 0 || "$have_arm64" -eq 0 ]]; then
+              # A feed that lists one arch, or describes a replaced installer, would fail the
+              # checksum on update. Remove it until the other arch has been uploaded.
+              if grep -qxF "$feed" <<<"$assets"; then
+                gh release delete-asset "$DRAFT_TAG" -R "$GITHUB_REPOSITORY" "$feed" --yes
+              fi
+              echo "::warning::${label}: only one architecture uploaded; ${feed} not published. Re-run with arch=both."
+              return 0
+            fi
+            gh release download "$DRAFT_TAG" -R "$GITHUB_REPOSITORY" --dir "$WORK" --clobber \
+              --pattern "$x64" --pattern "$arm64"
+            node scripts/mac-update-feed.mjs merge "$WORK/$x64" "$WORK/$arm64" "$WORK/$feed"
+            local entries
+            entries="$(grep -c '^  - url:' "$WORK/$feed")"
+            [[ "$entries" -eq 2 ]] \
+              || { echo "::error::${feed} lists ${entries} builds, expected 2 (one per arch)"; exit 1; }
+            gh release upload "$DRAFT_TAG" -R "$GITHUB_REPOSITORY" "$WORK/$feed" --clobber
+            gh release delete-asset "$DRAFT_TAG" -R "$GITHUB_REPOSITORY" "$x64" --yes
+            gh release delete-asset "$DRAFT_TAG" -R "$GITHUB_REPOSITORY" "$arm64" --yes
+          }
+
+          if [[ "${{ inputs.platform }}" == "all" || "${{ inputs.platform }}" == "windows" ]]; then
+            fold "Windows" latest.yml update-info-win-x64.json update-info-win-arm64.json
+          fi
+          if [[ "${{ inputs.platform }}" == "all" || "${{ inputs.platform }}" == "macos" ]]; then
+            fold "macOS" latest-mac.yml update-info-x64.json update-info-arm64.json
+          fi
+
+  verify-draft-feeds:
+    name: Verify update feeds (draft)
+    # The last word on a draft: every feed the selected platforms need must be on the release, and
+    # the Linux ones must list AppImage first plus deb/rpm/pacman. A draft with a missing feed
+    # makes electron-updater answer 404, so the build fails here instead of shipping that.
+    if: ${{ !cancelled() && inputs.mode == 'draft' }}
+    needs:
+      - gate
+      - draft-target
+      - macos-draft
+      - windows-draft
+      - linux-x64-draft
+      - linux-arm64-draft
+      - update-feeds
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout feed checker
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: produtoramaxvision/clipey-app
+          ref: ${{ inputs.ref }}
+          ssh-key: ${{ secrets.CLIPEY_APP_DEPLOY_KEY }}
+          persist-credentials: false
+          sparse-checkout: |
+            .nvmrc
+            scripts/check-linux-update-feed.mjs
+          sparse-checkout-cone-mode: false
+          path: app
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: app/.nvmrc
+
+      - name: Require every feed on the draft
+        working-directory: app
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DRAFT_TAG: ${{ inputs.draft_tag }}
+          PLATFORM: ${{ inputs.platform }}
+        run: |
+          set -euo pipefail
+          ASSETS="$(gh release view "$DRAFT_TAG" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
+          REQUIRED=()
+          if [[ "$PLATFORM" == "all" || "$PLATFORM" == "windows" ]]; then REQUIRED+=(latest.yml); fi
+          if [[ "$PLATFORM" == "all" || "$PLATFORM" == "macos" ]]; then REQUIRED+=(latest-mac.yml); fi
+          if [[ "$PLATFORM" == "all" || "$PLATFORM" == "linux" ]]; then REQUIRED+=(latest-linux.yml latest-linux-arm64.yml); fi
+          MISSING=()
+          for feed in "${REQUIRED[@]}"; do
+            grep -qxF "$feed" <<<"$ASSETS" || MISSING+=("$feed")
+          done
+          if [[ "${#MISSING[@]}" -gt 0 ]]; then
+            echo "::error::${DRAFT_TAG} is missing update feeds: ${MISSING[*]}"
+            exit 1
+          fi
+          WORK="$RUNNER_TEMP/draft-feeds"
+          rm -rf "$WORK"; mkdir -p "$WORK"
+          for feed in "${REQUIRED[@]}"; do
+            [[ "$feed" == latest-linux*.yml ]] || continue
+            gh release download "$DRAFT_TAG" -R "$GITHUB_REPOSITORY" --dir "$WORK" --clobber --pattern "$feed"
+            node scripts/check-linux-update-feed.mjs "$WORK/$feed"
+          done
 
   windows-validate:
     name: Windows ${{ matrix.arch }} (validate)
@@ -1776,8 +1936,14 @@ jobs:
             exit 1
           fi
           FILES=()
-          while IFS= read -r -d '' f; do FILES+=("$f"); done < <(find release -type f \( -name '*.AppImage' -o -name '*.AppImage.zsync' -o -name '*.deb' -o -name '*.rpm' -o -name '*.pacman' \) -print0)
+          while IFS= read -r -d '' f; do FILES+=("$f"); done < <(find release -type f \( -name '*.AppImage' -o -name '*.AppImage.zsync' -o -name '*.deb' -o -name '*.rpm' -o -name '*.pacman' -o -name 'latest-linux*.yml' \) -print0)
           test "${#FILES[@]}" -gt 0
+          # latest-linux.yml is the only feed electron-updater reads for this arch. The x64 and arm64 names
+          # differ, so the two jobs cannot overwrite each other.
+          FEED="$(find release -type f -name 'latest-linux.yml' | head -1)"
+          test -n "$FEED" \
+            || { echo "::error::latest-linux.yml missing — electron-updater has no feed to read"; exit 1; }
+          node scripts/check-linux-update-feed.mjs "$FEED"
           gh release upload "$DRAFT_TAG" -R "$GITHUB_REPOSITORY" "${FILES[@]}" --clobber
 
       - name: Pack encrypted private logs
@@ -2055,8 +2221,14 @@ jobs:
             exit 1
           fi
           FILES=()
-          while IFS= read -r -d '' f; do FILES+=("$f"); done < <(find release -type f \( -name '*.AppImage' -o -name '*.AppImage.zsync' -o -name '*.deb' -o -name '*.rpm' -o -name '*.pacman' \) -print0)
+          while IFS= read -r -d '' f; do FILES+=("$f"); done < <(find release -type f \( -name '*.AppImage' -o -name '*.AppImage.zsync' -o -name '*.deb' -o -name '*.rpm' -o -name '*.pacman' -o -name 'latest-linux*.yml' \) -print0)
           test "${#FILES[@]}" -gt 0
+          # latest-linux-arm64.yml is the only feed electron-updater reads for this arch. The x64 and arm64 names
+          # differ, so the two jobs cannot overwrite each other.
+          FEED="$(find release -type f -name 'latest-linux-arm64.yml' | head -1)"
+          test -n "$FEED" \
+            || { echo "::error::latest-linux-arm64.yml missing — electron-updater has no feed to read"; exit 1; }
+          node scripts/check-linux-update-feed.mjs "$FEED"
           gh release upload "$DRAFT_TAG" -R "$GITHUB_REPOSITORY" "${FILES[@]}" --clobber
 
       - name: Pack encrypted private logs
