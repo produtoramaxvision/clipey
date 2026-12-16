@@ -1411,8 +1411,10 @@ jobs:
       - update-feeds
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # A draft release is visible only to a token with contents: write (see draft-target); this job
+    # reads the draft and never changes it.
     permissions:
-      contents: read
+      contents: write
     steps:
       - name: Checkout feed checker
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
