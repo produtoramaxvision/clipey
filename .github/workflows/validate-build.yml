@@ -911,7 +911,6 @@ jobs:
         env:
           RELEASE_TAG: ${{ inputs.mode == 'draft' && inputs.draft_tag || '' }}
           CLIPEY_GOOGLE_CLIENT_ID: ${{ secrets.CLIPEY_GOOGLE_CLIENT_ID }}
-          CLIPEY_GOOGLE_CLIENT_SECRET: ${{ secrets.CLIPEY_GOOGLE_CLIENT_SECRET }}
           CLIPEY_TIKTOK_CLIENT_KEY: ${{ secrets.CLIPEY_TIKTOK_CLIENT_KEY }}
           CLIPEY_META_CONFIG_ID: ${{ secrets.CLIPEY_META_CONFIG_ID }}
         run: bash .github/scripts/check-release-oauth.sh
@@ -990,7 +989,6 @@ jobs:
         run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" tsc-vite-build tsc -- bash -c "npx tsc && npx vite build"
         env:
           CLIPEY_GOOGLE_CLIENT_ID: ${{ secrets.CLIPEY_GOOGLE_CLIENT_ID }}
-          CLIPEY_GOOGLE_CLIENT_SECRET: ${{ secrets.CLIPEY_GOOGLE_CLIENT_SECRET }}
           CLIPEY_TIKTOK_CLIENT_KEY: ${{ secrets.CLIPEY_TIKTOK_CLIENT_KEY }}
           CLIPEY_META_CONFIG_ID: ${{ secrets.CLIPEY_META_CONFIG_ID }}
 
@@ -1517,7 +1515,6 @@ jobs:
         env:
           RELEASE_TAG: ${{ inputs.mode == 'draft' && inputs.draft_tag || '' }}
           CLIPEY_GOOGLE_CLIENT_ID: ${{ secrets.CLIPEY_GOOGLE_CLIENT_ID }}
-          CLIPEY_GOOGLE_CLIENT_SECRET: ${{ secrets.CLIPEY_GOOGLE_CLIENT_SECRET }}
           CLIPEY_TIKTOK_CLIENT_KEY: ${{ secrets.CLIPEY_TIKTOK_CLIENT_KEY }}
           CLIPEY_META_CONFIG_ID: ${{ secrets.CLIPEY_META_CONFIG_ID }}
         run: bash .github/scripts/check-release-oauth.sh
@@ -1655,7 +1652,6 @@ jobs:
         run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" tsc-vite-build-win tsc -- bash -c "npx tsc && npx vite build"
         env:
           CLIPEY_GOOGLE_CLIENT_ID: ${{ secrets.CLIPEY_GOOGLE_CLIENT_ID }}
-          CLIPEY_GOOGLE_CLIENT_SECRET: ${{ secrets.CLIPEY_GOOGLE_CLIENT_SECRET }}
           CLIPEY_TIKTOK_CLIENT_KEY: ${{ secrets.CLIPEY_TIKTOK_CLIENT_KEY }}
           CLIPEY_META_CONFIG_ID: ${{ secrets.CLIPEY_META_CONFIG_ID }}
 
@@ -1819,7 +1815,6 @@ jobs:
         env:
           RELEASE_TAG: ${{ inputs.mode == 'draft' && inputs.draft_tag || '' }}
           CLIPEY_GOOGLE_CLIENT_ID: ${{ secrets.CLIPEY_GOOGLE_CLIENT_ID }}
-          CLIPEY_GOOGLE_CLIENT_SECRET: ${{ secrets.CLIPEY_GOOGLE_CLIENT_SECRET }}
           CLIPEY_TIKTOK_CLIENT_KEY: ${{ secrets.CLIPEY_TIKTOK_CLIENT_KEY }}
           CLIPEY_META_CONFIG_ID: ${{ secrets.CLIPEY_META_CONFIG_ID }}
         run: bash .github/scripts/check-release-oauth.sh
@@ -1906,7 +1901,6 @@ jobs:
         run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" build-linux generic -- npm run build:linux -- --publish never
         env:
           CLIPEY_GOOGLE_CLIENT_ID: ${{ secrets.CLIPEY_GOOGLE_CLIENT_ID }}
-          CLIPEY_GOOGLE_CLIENT_SECRET: ${{ secrets.CLIPEY_GOOGLE_CLIENT_SECRET }}
           CLIPEY_TIKTOK_CLIENT_KEY: ${{ secrets.CLIPEY_TIKTOK_CLIENT_KEY }}
           CLIPEY_META_CONFIG_ID: ${{ secrets.CLIPEY_META_CONFIG_ID }}
 
@@ -2028,7 +2022,6 @@ jobs:
         env:
           RELEASE_TAG: ${{ inputs.mode == 'draft' && inputs.draft_tag || '' }}
           CLIPEY_GOOGLE_CLIENT_ID: ${{ secrets.CLIPEY_GOOGLE_CLIENT_ID }}
-          CLIPEY_GOOGLE_CLIENT_SECRET: ${{ secrets.CLIPEY_GOOGLE_CLIENT_SECRET }}
           CLIPEY_TIKTOK_CLIENT_KEY: ${{ secrets.CLIPEY_TIKTOK_CLIENT_KEY }}
           CLIPEY_META_CONFIG_ID: ${{ secrets.CLIPEY_META_CONFIG_ID }}
         run: bash .github/scripts/check-release-oauth.sh
@@ -2160,7 +2153,6 @@ jobs:
         run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" build-linux-arm64 generic -- npm run build:linux -- --publish never
         env:
           CLIPEY_GOOGLE_CLIENT_ID: ${{ secrets.CLIPEY_GOOGLE_CLIENT_ID }}
-          CLIPEY_GOOGLE_CLIENT_SECRET: ${{ secrets.CLIPEY_GOOGLE_CLIENT_SECRET }}
           CLIPEY_TIKTOK_CLIENT_KEY: ${{ secrets.CLIPEY_TIKTOK_CLIENT_KEY }}
           CLIPEY_META_CONFIG_ID: ${{ secrets.CLIPEY_META_CONFIG_ID }}
 
