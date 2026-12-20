@@ -35,9 +35,13 @@ Em desenvolvimento (ainda não disponível para uso geral): publicação direta 
 - [Privacidade](PRIVACY.md)
 - [Segurança](SECURITY.md) · [Suporte](SUPPORT.md)
 
-## Licenças de terceiros
+## Licença
 
-O Clipey inclui componentes de código aberto sob licenças permissivas e o FFmpeg (LGPL 2.1+) como bibliotecas dinâmicas. Avisos de copyright, licenças e ofertas de código-fonte em [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+O Clipey é um software proprietário da Produtora MaxVision, gratuito para instalar e usar em trabalhos pessoais e comerciais. Os vídeos que você faz são seus. Copiar ou modificar o código, revender ou redistribuir o aplicativo não é permitido. O texto completo está em [LICENSE](LICENSE).
+
+Este repositório tem a documentação, as notas de versão e os instaladores. O código-fonte do aplicativo não é publicado.
+
+O Clipey inclui componentes de terceiros sob as licenças deles, entre eles código derivado do OpenScreen (MIT) e as bibliotecas do FFmpeg. Avisos de copyright, licenças e ofertas de código-fonte estão em [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ---
 

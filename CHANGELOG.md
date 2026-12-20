@@ -2,6 +2,112 @@
 
 All notable user-visible changes to Clipey are documented here.
 
+## 1.16.2 (2026-12-20)
+
+Clipey 1.16.2 adds motion graphics, hold-to-draw on Windows and more agent tools, and fixes problems found after 1.16.1.
+
+- **Updates:** Check for updates and download/install prompts now use a themed in-app dialog in your language instead of native OS message boxes.
+
+### Added
+
+- **Colour grading:** The inspector **Colour** section adjusts brightness, contrast, saturation, temperature, vignette and film grain on the whole project or the active clip, with `.cube` LUT import in the same section. Agents use `setLook`.
+- **Lens pack:** In the Colour section, three extra sliders add bloom, chromatic aberration and scanlines (each 0 to 1; 0 means off). Agents set the same strengths with `applyLensPack`.
+- **Motion graphic templates:** Right-click a clip and choose **Add motion graphic** to place a lower third, title card, end card, logo reveal, counter or quote over your video, then edit its text in the **Motion graphic** section of the inspector. The editor shows the still; animation stays off until a local renderer is approved. The `listMotionTemplates`, `addMotionGraphic` and `setMotionGraphic` tools work on the same graphics.
+- **Motion brand kit:** Tick **Use brand kit** on a motion graphic to link it to the kit you imported, and use **Use the brand logo as the cover** in the export panel. Import, replace, remove and apply the kit from the **Motion graphic** section, or with `setBrandKit` and `applyBrandKit`. Server motion render stays off.
+- **Text motion:** Select a text annotation and use **Text motion** in **Layer motion** for Blur into focus, Rise with smear, Shrink into place, Count up, or Accent flash. New text uses **Time from word count**; dragging the end keeps **Manual** time. Agents use `addAnnotation` and `setAnnotation`.
+- **Live motion:** Text, images and arrows can Float, Sway, Breathe, Spin or Micro shake. **Camera motion** on the Camera layout pane does the same for the webcam. Agents use `setAnnotation` (`liveMotion`) and `setWebcamLiveMotion`.
+- **Impact:** **Add impact at the playhead** on the Composition pane shakes and flashes once. A second impact inside 20 seconds is refused. Agents use `addMotionImpact`.
+- **Cursor press feel:** Turn on **Press the cursor** for the flat cursor. Agents use `setCursorPressFeel`.
+- **Hold to draw on Windows:** Hold the draw shortcut to draw only while it is pressed; a tap still toggles draw mode. On macOS and Linux the shortcut toggles, as before.
+- **Live mode:** An opt-in **Live mode** switch on the recording bar (off by default and remembered) lets you **Draw on screen** and use the spotlight without a recording; live ink is not saved, and starting a take clears it first. Viewers of a stream see that ink. On Windows 11 the drawing toolbar is not captured. Draw shortcuts stay off at startup and while idle unless Live mode is on or a take is running. With no take and Live mode off, **Draw on screen** is disabled and its tooltip says **Available while recording.** Turn on Live mode to draw without a recording. **View tutorial** on the idle bar opens the drawing guide, including the choice between editable and burned-in ink.
+- **Drawing toolbar:** Whiteboard, blackboard and the draw-mode spotlight are buttons with key badges. `A` selects the straight arrow. Hold Alt while dragging an arrow to curve it. The same toolbar and ink surface are used for editable and burned-in capture.
+- **Live magnifier:** While draw mode is on, **M** or **Magnifier** opens a lens beside the pointer. Scroll or **+** / **−** zooms from 1.5× to 4×. Escape closes the lens. On Windows 11 editable takes the lens stays out of the video; burn-in takes record it.
+- **Show input live:** Turning on **Live mode** shows the **Controller** without a recording. **Show input live** on the recording bar shows or hides the overlay, including when you are not recording. The **Game keys** button opens the dialog that arms capture for the next take. On Windows the named game keys also appear. On macOS and Linux the tooltip says **Live game keys are available on Windows only. The controller still shows.** Nothing is written to disk. While keys are shown, the small keys of the button's icon answer each key you press; keys typed into a password field stay hidden. Live key caps use the interface language.
+- **Shutter blur:** The export dialog shows **Shutter blur (export can take longer)**, unchecked by default. Agents can pass `shutterBlur` to `exportVideo`.
+- **Open a video from your file manager:** Launching Clipey with a video file (MP4, MOV, M4V, WebM, MKV, AVI or WMV) opens the editor on a new project made from it. Launching Clipey a second time brings its window back.
+- **Log files:** Clipey keeps a rotating log with secrets removed, and the tray menu has **Open logs folder**.
+- **More agent tools:** Agents can record a voiceover through the editor and use more of the Export dialog's options, including its Publish fields. `getAccountStatus` and `getWalletStatus` read whether you are signed in and paying and your wallet balance, and `getStudioJob`, `cancelStudioJob` and `listStudioJobs` follow Studio jobs; the Studio tools still answer that they are off.
+- **Every tool from the command line:** `clipey tool` runs any MCP tool. It uses the running Clipey when there is one, and tools that need the app answer `app_required` without it. `startRecording` with no app open starts Clipey in the background, so the take outlives the command.
+- **Agent spending limit:** The new **Agent spending limit** setting under MCP server (default US$ 0, or **No limit**) sets how much an agent may spend on one paid request. Above it, the request waits for you to **Approve** or **Decline** in the editor, which opens if needed.
+- **TikTok creator info for agents:** `getTikTokCreatorInfo` reads the connected account name, allowed privacy levels, interaction limits and the declaration text. `publish` and `schedulePublish` to TikTok now require `tiktokCreatorUsername` and refuse a privacy level or interaction the account does not allow, before anything is sent.
+- **Android companion APK:** Settings, under **Mobile apps and instructions**, has **Download Android APK**, which opens https://clipey.com.br/download/. Opening the host address in Chrome on the phone and pairing with the QR code still works without the APK.
+- **Clip transitions:** Add **Cut on the fastest move**, **Blur-matched cut**, **Feathered wipe**, **Stair wipe**, **Whip pan**, **Pull-back snap**, **Zoom through** or **Glitch blocks** on the cut between two clips, then edit duration, alignment, ease and direction in the **Transition** pane. A hard cut stays the default. Agents use `addTransition`, `setTransition` and `removeTransition`.
+- **Cinematic zoom:** Select a zoom and turn on **Cinematic** beside the zoom motion control. The target stays in the same place on screen while the scale changes. The switch is off by default, so existing projects keep today's picture. Agents use `cinematicZoom` on `setEditorSettings` or `cinematic` on `addZoom`, `addZooms` and `setZoom`.
+
+### Changed
+
+- **Licence:** from 1.16.2 on, Clipey's own code is proprietary. Clipey stays free to install and use, for personal and commercial work, and the videos you make are yours. Copying or modifying its code and reselling or redistributing the app are not allowed. This licence now covers every version of Clipey; a copy you already received under another licence keeps the rights it gave you. Third-party components keep their own licences. The Windows installer shows the text, and **Licence** in the tray menu opens it.
+- **Third-party notices:** they now name the licence of the yt-dlp program and the FFmpeg libraries exactly as shipped, with the full GPL 3 and LGPL 3 texts.
+- Drop-down lists in captions, export and settings are drawn inside the app, so a screen recording shows the open list.
+- **Enable MCP server** is the single switch for agent access over MCP (HTTP and `clipey mcp`); `clipey tool` is unaffected. The separate publish/schedule/spend switch is removed.
+- **New installs and MCP access:** Fresh installs start with agent access over MCP off. Updating from an earlier version keeps access on and shows a one-time notice in the app.
+- **Linux without a system keyring:** Settings → Integrations explains why the MCP server cannot start over HTTP; `clipey mcp` over stdio still works.
+- The language menu is sorted by native name with the current language first; the HUD, editor, toasts and gamepad overlay always use the same language, and first launch no longer asks to switch to the language Clipey already uses. Hong Kong and Macau system languages (`zh-HK`, `zh-MO`) open Traditional Chinese.
+- **Privacy and MCP documentation:** Legal references now describe the **Enable MCP server** switch, paid agent approvals and the optional anonymous usage count (**Send Anonymous Usage Count** in the tray menu). The companion privacy guide describes that usage count and says the companion does not send it.
+
+### Fixed
+
+- Padding no longer turns every vertical strip into a blurred copy of the recording. The outer padding margin keeps the wallpaper, gradient or colour you chose; when a wider recording is fitted into a taller format, the inner letterbox bands above and below the picture can still fill with a smooth blur (including while zoomed).
+- The blurred letterbox fill is a smooth blur of the recording. Fine grain that showed at 1:1 is gone.
+- Agents can import an MP4 or other video file into a new project through `clipey mcp`; it failed before for files outside Clipey's own folders.
+- Agent calls to tools such as `detectViralMoments` and to publishing tools over `clipey mcp` no longer fail with "Unknown tool" or "exclusive is not a function".
+- When `clipey tool` loses its connection to the running app, `setRecordingPrefs` answers "Clipey stopped answering during this call, so whether it took effect is unknown. Call getCurrentDocument with the same projectId to check before retrying." It no longer answers "Recording preferences are not available."
+- `clipey tool detectViralMoments` no longer answers "No AI provider is connected" when the running Clipey app already stores your AI provider key.
+- Long `clipey tool` and `clipey mcp` calls to the running app (including `detectViralMoments`) stay connected while progress frames arrive. They stop after 30 seconds without a frame, or at a cap of at least 30 minutes.
+- Changing the app language no longer closes the open project.
+- The tray menu opens in the language you chose in Clipey and no longer shows raw setting names under **Update settings** in any of the 15 languages.
+- Auto Clip resets when you switch projects, and its repetition check now looks at words instead of characters. The source timeline no longer covers the settings column; settings scroll inside the window from 1024 px wide.
+- Auto Clip on long recordings includes more of the transcript around each topic (at least 45 seconds on either side, or the maximum clip length when that is longer) and reports clearer errors when the model finds no suitable clips or returns unreadable output (including through `clipey tool`, MCP and the mobile companion). `detectViralMoments` no longer requires duration or clip-count arguments; omitted values use the Auto Clip settings (20 seconds, 60 seconds, and automatic count).
+- Auto Clip on long recordings runs faster, reads ranking replies in more JSON shapes, and shows the current step on **Find highlights** while it works.
+- Auto Clip, `clipey tool`, and MCP say when the AI provider took too long to respond and point you to **Settings → AI assistant**. The mobile companion says the same and points you to **Clipey Settings → AI assistant**. On a long recording, when no stretch returns a clip and at least one stretch failed, Auto Clip reports that failure instead of finishing with no clips.
+- While **Find highlights** runs, Auto Clip keeps waiting while the AI provider is still sending the reply, including reasoning before the clip list. It stops after two minutes without data, or at a ten-minute safety limit.
+- The mobile companion starts remote recording and Auto Clip more reliably, including when the recording bar appears after launch and when the video file is outside Clipey's project folders.
+- Automatic sound effects are mixed against the normalized voice level, so they stay under speech in quiet passages.
+- A video with no audio track is no longer sent to transcription and shows a clear state instead of an error; MCP `transcribe` answers the same way.
+- Face reframe stops following a face at a cut into a shot with no face.
+- Scene analysis on long recordings no longer fails when video decoding runs out of time. Scenes already decoded are kept; if every decode stage times out, none are recorded.
+- The editor preview and the Auto Clip preview recover from temporary GPU memory pressure or a graphics driver reset. While they retry, they show **Recovering preview**. If that fails, they show **Preview paused — GPU resources low** or **Preview paused — graphics device lost** and offer **Retry**. An invalid graphics-driver call on Windows stops the editor preview and the Auto Clip preview on **Preview unavailable on this machine**, with no **Retry**, instead of retrying as low GPU memory.
+- After you scrub the preview or cross a transition, variable-frame-rate video with a long still keeps the held image on Windows and macOS instead of jumping to the frame that ends the still. On Linux, an FFmpeg 8 decode keeps the frame that ends the still, so the preview changes when that frame is due instead of staying on the held image. Export on Windows, macOS, and Linux keeps that held frame when a clip starts inside the still, instead of failing the export for no readable frame at the clip start.
+- The timeline waveform tries again the next time it loads that file after a temporary decode failure, instead of staying empty for the rest of the session.
+- Transparent exports stay transparent: no letterbox fill and no end card. Transparent colour wallpapers keep their alpha on Windows and macOS instead of leaving opaque bars.
+- Linux preview and export are more reliable with Vulkan loader 1.4.341.
+- LinkedIn publishing waits for the video to finish processing before creating the post.
+- Ink drawn during a recording now stays in the exported video and fades after 2.5 seconds. Before, it vanished the moment each stroke ended.
+- Exported ink is as thick as it was on screen and stays on its target with padding and zooms. Highlighter, arrow heads, curved arrows and labels match what you saw.
+- On macOS, ink is drawn once, in the right place, and the drawing toolbar stays out of the recording.
+- Windows: pages in Chrome, Edge and other browsers no longer freeze in the recording while draw mode is on.
+- Windows: the pencil on the recording bar works during a recording, and after the draw shortcut Esc and the tool keys work at once. Leaving draw mode gives the keyboard back to your app.
+- Windows: **Show input live** and game-key capture no longer keep a whole processor core busy, and they hide keys sooner when a password field has the focus.
+- macOS: a video whose format the Mac cannot decode in hardware no longer exports black, and exports on Macs without a hardware encoder keep their colours.
+- The suggested export file name keeps accents and other alphabets.
+- The Notes window follows the dark theme.
+- Auto Clip says when the account of your AI provider has run out of credit (HTTP 402).
+- Exports made by agents and by the command line keep the project's LUT, animated motion graphics, the controller overlay and the click sounds. An export started right after a project opens keeps its LUT too.
+- Kinetic captions no longer break a word across two lines. A line too wide for its column gets smaller instead.
+- Windows: in a recording of one window, ink lands on that window, and the drawing overlay follows it to another display.
+- Ink appears in the exported video at the moment you drew it, on Windows, macOS and Linux.
+- The audio, camera and cursor buttons are locked during the countdown, and the Record button says that it cancels.
+- Esc cancels the countdown from any app, as the countdown says. Before, it only worked while the recording bar had the focus.
+- **Show input live** releases held keys when the computer locks or sleeps.
+- A shortcut for opening the app that the system refuses is no longer saved, and a plain letter is not accepted.
+- Markers from a cancelled recording no longer appear in the next one.
+- `clipey tools --json` prints its whole list when another program reads it.
+- Disconnecting LinkedIn now says that LinkedIn keeps the permission for up to 60 days, and opens the LinkedIn page where you remove it. Before, it looked as if the access had ended.
+- A failed export now names the cause: an empty timeline shows **Nothing to export — the timeline is empty.**, a full disk shows **Not enough disk space. Free up space and try again.**, and a file open elsewhere shows **The export file is open in another app. Close it and try exporting again.**
+- A failed account sign-in and a failed caption translation now say why instead of showing a generic message. Caption text that is only punctuation is kept as written and is not sent for translation. When caption translation stops partway, lines already translated stay on the chosen language; older projects that stored translations under per-segment keys still show them; SRT and VTT files with a UTF-8 byte-order mark import correctly.
+- AI provider settings check that a model id is filled in before saving, and that a base URL is filled in and valid for OpenAI Compatible. They explain when the system keychain cannot store the API key, and report an error when the configuration did not save.
+- Publishing and scheduling ignore a second click on the same network while the first request is still running. A provider or reconnect failure also shows the provider message. Rescheduling a queued post fewer than 2 minutes ahead is refused with **Scheduled time must be at least 2 minutes in the future**.
+- Some labels that were still in English now follow the app language: the whip-pan transition in Arabic, Czech, Italian, Brazilian Portuguese, Russian, Turkish, and Vietnamese; the Czech editor title; French Auto Clip scores on the mobile companion; and the Japanese mobile messages for a video that is too short and for no matching highlights.
+- Update checks fall back to the download page, https://clipey.com.br/download/.
+- Pressing Escape on an open drop-down list closes only the list; it no longer closes AI provider settings and clears your typed API key, or closes Auto Clip.
+- Cancelling a voiceover while the microphone permission prompt is open no longer starts recording afterwards.
+- The phone's Mark button during remote recording now adds a timeline marker at that moment; it failed before.
+- **Agent spending limit (security):** The limit is checked against the price Clipey received for the quote, and an approval only covers the quote you approved.
+- Automatic transcription runs again after an undo or a project switch; switching language quickly in the editor and the HUD keeps your last choice.
+- The recording bar keeps the language code on one line instead of wrapping onto two. Long names in the language menu are cut with an ellipsis instead of wrapping.
+- Teleprompter notes open with the editor visible instead of staying black.
+- The update dialog receives clicks over the floating recording bar on Windows and macOS, and its error text is shown in your language.
+
 ## 1.16.1 (2026-12-14)
 
 Clipey 1.16.1 is a hotfix. The app itself does not change; the release build now ships Clipey's verified sign-in clients.
