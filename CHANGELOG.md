@@ -83,8 +83,20 @@ Clipey 1.16.2 adds motion graphics, hold-to-draw on Windows and more agent tools
 - The Notes window follows the dark theme.
 - Auto Clip says when the account of your AI provider has run out of credit (HTTP 402).
 - Exports made by agents and by the command line keep the project's LUT, animated motion graphics, the controller overlay and the click sounds. An export started right after a project opens keeps its LUT too.
+- Auto Clip: **Export selected** saves the kept clips again. Before, every clip was refused, whatever folder you chose. A failed clip now says why, file names keep accents, and the pacing switch shows what the first search will do.
+- Phone: a phone paired over Wi-Fi keeps connecting after you set Tailscale up, and Clipey answers at the computer's new address without a restart (a phone paired at the old address is paired once more). A take started on the phone records the screen or window picked on the recording bar.
+- Publishing queue: **Cancel**, **Publish now** and **Reschedule** work again. Exports of audio only from the command line and from agents are saved, and the publish kit accepts subtitle files.
+- The AI editor draws lists, bold text and code in its answers.
+- Importing a `.cube` LUT and dropping a `.clipey` project on the empty editor work again. A `.ts` or `.flv` video finds the subtitle file beside it, and audio imported from a link is filed as audio.
+- A LUT now colours the video, in the preview and in exports, on the three systems. The blurred bars of a vertical clip follow the colours of the video.
+- Publishing: each network counts its text with the hashtags and says when it will be cut. A network failure no longer asks you to sign in again, and **Open Clipey at startup, in the tray** does so on every system.
+- Phone: Facebook asks which Page to use, the address field accepts `192.168.1.50:47822`, and files you send keep the accents in their names.
+- Phone: the export uses the format you pick (9:16, 16:9 or 1:1), shows its real maximum size, and plays on the phone when it is ready. Home says a project is open on the computer only when it is.
+- Face reframe is applied to exports even when the effects panel was never opened. Style presets keep the cursor focus effect. An agent's export that could not find the face says so. Applying a brand kit keeps your text font when the kit's font is not one Clipey includes.
 - Kinetic captions no longer break a word across two lines. A line too wide for its column gets smaller instead.
 - Windows: in a recording of one window, ink lands on that window, and the drawing overlay follows it to another display.
+- Windows: the cursor, its click effects and the ink no longer sit up to 8 pixels off their target in a recording of one window.
+- The recording bar stays above the drawing layer, so you can stop, pause or turn drawing off with the mouse.
 - Ink appears in the exported video at the moment you drew it, on Windows, macOS and Linux.
 - The audio, camera and cursor buttons are locked during the countdown, and the Record button says that it cancels.
 - Esc cancels the countdown from any app, as the countdown says. Before, it only worked while the recording bar had the focus.
@@ -107,6 +119,30 @@ Clipey 1.16.2 adds motion graphics, hold-to-draw on Windows and more agent tools
 - The recording bar keeps the language code on one line instead of wrapping onto two. Long names in the language menu are cut with an ellipsis instead of wrapping.
 - Teleprompter notes open with the editor visible instead of staying black.
 - The update dialog receives clicks over the floating recording bar on Windows and macOS, and its error text is shown in your language.
+- Agent tools that read or write the library (importing a LUT, the brand kit, generated backgrounds and others) work in the installed app; they failed with a module error.
+- Agents see their own edits back: `getCurrentDocument` lists clip transitions and text motions, `addEffect` refuses code the compositor cannot compile, and `setTransition` changes to and from the velocity cut.
+- `getAudioPeaks`, `measureLoudness` and `listDubVoices` answer agents instead of refusing them, `critiquePacing` no longer reads a video without a transcript as one long silence, and an export made by an agent can be verified and published.
+- `clipey tool --json` returns the pictures of `getFrames` and similar tools.
+- `--audio` mixes the voiceover into a command-line export, and a voiceover file that does not exist is refused instead of being left out.
+- Motion graphics are drawn at 1080p in a real typeface with your kit's logo.
+- The stand of the monitor frame and the keyboard of the laptop frame no longer show a piece of the blurred recording.
+- Ink drawn over a window is recorded exactly where you drew it; it was 2 pixels off.
+- The preview shows the spotlight with the size, softness and dimmed area of the exported video.
+- **Shift+M** adds a marker. **M** alone adds an audio file; it used to do both.
+- Undoing or deleting a clip closes the transition pane of a cut that no longer exists.
+- On the phone: you can cancel a recording the computer is still preparing, a clip you upload becomes a project you can open, the editor has Redo, a selected region shows its own controls, and Captions says when a project has no transcript.
+- A spotlight with a fixed place dims the exported video all the time, as the preview shows; it used to dim only while the cursor was visible, and never on a video without cursor data.
+- An edit made while Clipey is saving something of its own is kept. Before, it could be refused with a save error and lost.
+- Choosing **None (transparent)** after another background clears the preview.
+- An AI chat failure now says whether the provider refused the key, is limiting requests or did not answer.
+- Auto Clip marks a rejected highlight on its card, and its preview keeps its size when the chat is open.
+- The beat controls fit the timeline ruler, the **Look** buttons look like buttons, and several panels, titles and translated names are aligned. Project search ignores accents.
+- `clipey export` accepts a project whose media is outside Clipey's folders, `clipey pack` packs projects saved by the editor, and `clipey info` shows the real defaults.
+- An audio-only export ends with the video, without two seconds of silence.
+- Agents can import a brand kit and use the look library in the installed app, change only some fields of a style preset, and verify or publish what `exportMulti` and `exportAlpha` wrote. Refused calls say why.
+- An audio-only download of a link without sound says so and leaves no file behind.
+- On the phone: videos imported from any folder play in the preview, an uploaded clip is ready to play at once, a running export is still shown after a reload, an interrupted upload resumes, and the editor fits narrow and landscape screens.
+- **Save Project As** left the menu: it saved the open project and made no copy.
 
 ## 1.16.1 (2026-12-14)
 
