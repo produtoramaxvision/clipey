@@ -967,11 +967,14 @@ its SHA-256 before use. Each is a separate work under its own upstream terms.
 - **License**: **SIL Open Font License 1.1** — <https://openfontlicense.org>.
   Each family's copyright notice and licence text ship beside its files as
   `<Family>-OFL.txt`, as the licence requires.
-- **Unmodified**: every file is redistributed exactly as upstream publishes it,
+- **Unmodified**: every `.ttf` file is redistributed exactly as upstream publishes it,
   which is also why the Reserved Font Names "Lora" and "Plex" are kept.
 - **Upstream**:
   - Inter — Copyright 2016 The Inter Project Authors. `extras/ttf/` of the v4.1
     release, <https://github.com/rsms/inter/releases/tag/v4.1>.
+    `src/lib/clipey/motion-graphics/motionFontData.ts` holds glyph outlines generated from
+    `public/fonts/Inter-Bold.ttf` by `scripts/build-motion-font.mjs`: a subset of Inter,
+    distributed under the same SIL Open Font License 1.1.
   - Lora 3.021 — Copyright 2011 The Lora Project Authors. `fonts/ttf/` of
     <https://github.com/cyrealtype/Lora-Cyrillic> at `2d53b449b6`.
   - Oswald 4.103 — Copyright 2016 The Oswald Project Authors. `fonts/ttf/` of
