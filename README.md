@@ -2,30 +2,31 @@
 
 <h1 align="center">Clipey</h1>
 
-<p align="center">Gravador de tela e estúdio de vídeo para Windows, com edição assistida por IA.<br>
-Screen recorder and video studio for Windows, with AI-assisted editing.</p>
+<p align="center">Gravador de tela e estúdio de vídeo para Windows, macOS e Linux, com edição assistida por IA.<br>
+Screen recorder and video studio for Windows, macOS and Linux, with AI-assisted editing.</p>
 
 ---
 
-Este repositório é público e reúne **documentação, notas de versão e instaladores** do Clipey.
+Este repositório é público e reúne a **documentação e as notas de versão** do Clipey.
 O código-fonte do aplicativo é mantido em repositório privado da Produtora MaxVision.
 
 ## Download
 
-Baixe o instalador mais recente em [Releases](../../releases). O Clipey verifica atualizações a partir daqui.
+Baixe em **[clipey.com.br/download](https://clipey.com.br/download)**: Windows, macOS, Linux e o complemento para Android. O app avisa quando há uma versão nova.
 
 > Os instaladores ainda não são assinados digitalmente. O Windows SmartScreen pode exibir "editor desconhecido" na primeira execução.
 
 ## O que o Clipey faz
 
-- Gravação de tela, janela, webcam, microfone e áudio do sistema.
-- Editor com linha do tempo, zooms automáticos a partir dos cliques, câmera que segue o cursor e formatos 16:9, 9:16 ou automático.
-- Transcrição e legendas (no computador ou em servidor próprio) e edição por texto.
+- Gravação de tela, janela, webcam, microfone e áudio do sistema, com desenho sobre a tela, holofote e lupa.
+- Editor com linha do tempo, zooms automáticos a partir dos cliques, transições, correção de cor com LUT e motion graphics.
+- Auto Clip: encontra os melhores trechos de um vídeo longo e entrega cortes prontos para redes sociais.
+- Transcrição no computador, legendas e edição por texto.
 - Assistente de IA para editar com comandos em linguagem natural.
-- Exportação em MP4 (H.264) e GIF.
-- Integração com agentes de IA via MCP (Model Context Protocol).
-
-Em desenvolvimento (ainda não disponível para uso geral): publicação direta no YouTube, Facebook, Instagram e TikTok; dublagem com clonagem de voz; clipes automáticos para redes sociais.
+- Exportação em MP4, GIF, WebM e MOV com transparência, e áudio.
+- Publicação e agendamento em redes sociais a partir das suas contas.
+- Celular e tablet como controle: gravar, revisar cortes e ajustar legendas.
+- Integração com agentes de IA via MCP (Model Context Protocol) e linha de comando.
 
 ## Documentação
 
@@ -35,9 +36,13 @@ Em desenvolvimento (ainda não disponível para uso geral): publicação direta 
 - [Privacidade](PRIVACY.md)
 - [Segurança](SECURITY.md) · [Suporte](SUPPORT.md)
 
-## Licenças de terceiros
+## Licença
 
-O Clipey inclui componentes de código aberto sob licenças permissivas e o FFmpeg (LGPL 2.1+) como bibliotecas dinâmicas. Avisos de copyright, licenças e ofertas de código-fonte em [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+O Clipey é um software proprietário da Produtora MaxVision, gratuito para instalar e usar em trabalhos pessoais e comerciais. Os vídeos que você faz são seus. Copiar ou modificar o código, revender ou redistribuir o aplicativo não é permitido. O texto completo está em [LICENSE](LICENSE).
+
+Este repositório tem a documentação e as notas de versão. O código-fonte do aplicativo não é publicado.
+
+O Clipey inclui componentes de terceiros sob as licenças deles, entre eles código derivado do OpenScreen (MIT) e as bibliotecas do FFmpeg. Avisos de copyright, licenças e ofertas de código-fonte estão em [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ---
 

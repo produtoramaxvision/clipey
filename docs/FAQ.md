@@ -1,7 +1,7 @@
 # Perguntas frequentes
 
 **O Windows diz "editor desconhecido". É seguro?**
-Os instaladores ainda não são assinados. Baixe apenas pela página de Releases deste repositório.
+Os instaladores ainda não são assinados. Baixe apenas em https://clipey.com.br/download.
 
 **Onde ficam minhas gravações?**
 Em `%APPDATA%\Clipey\recordings`. Projetos em `%APPDATA%\Clipey\projects`.
