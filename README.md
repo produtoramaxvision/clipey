@@ -36,6 +36,12 @@ Baixe em **[clipey.com.br/download](https://clipey.com.br/download)**: Windows, 
 - [Privacidade](PRIVACY.md)
 - [Segurança](SECURITY.md) · [Suporte](SUPPORT.md)
 
+## Comunidade
+
+- [Clipadores do Clipey](https://clipey.com.br/comunidade/): grupo gratuito no WhatsApp com avisos e dicas para quem corta e publica clipes. Só a equipe envia mensagens.
+- [Minicurso gratuito](https://clipey.com.br/minicurso/)
+- [Todos os links oficiais](https://clipey.com.br/links/)
+
 ## Licença
 
 O Clipey é um software proprietário da Produtora MaxVision, gratuito para instalar e usar em trabalhos pessoais e comerciais. Os vídeos que você faz são seus. Copiar ou modificar o código, revender ou redistribuir o aplicativo não é permitido. O texto completo está em [LICENSE](LICENSE).
