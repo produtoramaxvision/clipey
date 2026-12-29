@@ -787,7 +787,7 @@ jobs:
         env:
           MAC_FFMPEG_DIR: /opt/homebrew/opt/ffmpeg
           ORT_DYLIB_PATH: ${{ format('{0}/app/electron/native/bin/darwin-arm64/libonnxruntime.dylib', github.workspace) }}
-        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" cargo-test-compositor-arm64 rustc -- cargo test -p openscreen-compositor --lib --tests
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" cargo-test-compositor-arm64 rustc -- cargo test -p openscreen-compositor --lib --tests --no-fail-fast
 
       - name: cargo build (napi addon, Apple Silicon)
         if: matrix.arch == 'arm64'
@@ -837,7 +837,7 @@ jobs:
           MAC_FFMPEG_DIR="$(ls -d "$GITHUB_WORKSPACE"/app/crates/thirdparty/ffmpeg-*-macos64-lgpl-shared | head -1)"
           test -x "$MAC_FFMPEG_DIR/bin/ffmpeg"
           export MAC_FFMPEG_DIR
-          bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" cargo-test-compositor-x64 rustc -- cargo test -p openscreen-compositor --lib --tests
+          bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" cargo-test-compositor-x64 rustc -- cargo test -p openscreen-compositor --lib --tests --no-fail-fast
 
       - name: Export parity lines (Apple Silicon)
         if: matrix.arch == 'arm64'
@@ -1674,7 +1674,7 @@ jobs:
         working-directory: app/crates
         env:
           ORT_DYLIB_PATH: ${{ github.workspace }}/app/electron/native/bin/win32-${{ matrix.arch }}/onnxruntime.dll
-        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" cargo-test-win rustc -- cargo test --workspace
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" cargo-test-win rustc -- cargo test --workspace --no-fail-fast
 
       - name: Export parity lines
         working-directory: app/crates
@@ -1956,7 +1956,7 @@ jobs:
           LD_LIBRARY_PATH: ${{ github.workspace }}/app/crates/thirdparty/ffmpeg-linux64-lgpl-shared/lib
           ORT_DYLIB_PATH: ${{ github.workspace }}/app/electron/native/bin/linux-x64/libonnxruntime.so
           OPENSCREEN_REQUIRE_CPU_BACKEND: "1"
-        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" cargo-test-linux rustc -- cargo test --workspace
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" cargo-test-linux rustc -- cargo test --workspace --no-fail-fast
 
       - name: Export parity lines
         working-directory: app/crates
@@ -2248,7 +2248,7 @@ jobs:
           LD_LIBRARY_PATH: ${{ github.workspace }}/app/crates/thirdparty/ffmpeg-linuxarm64-lgpl-shared/lib
           ORT_DYLIB_PATH: ${{ github.workspace }}/app/electron/native/bin/linux-arm64/libonnxruntime.so
           OPENSCREEN_REQUIRE_CPU_BACKEND: "1"
-        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" cargo-test-linux-arm64 rustc -- cargo test --workspace
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" cargo-test-linux-arm64 rustc -- cargo test --workspace --no-fail-fast
 
       - name: Export parity lines
         working-directory: app/crates
