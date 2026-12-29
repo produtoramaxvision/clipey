@@ -1020,6 +1020,8 @@ jobs:
         working-directory: app
         run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" tsc-vite-build tsc -- bash -c "npx tsc && npx vite build"
         env:
+          # The runner has 7 GB, so Node stops at 2 GB by itself, and the build needs more.
+          NODE_OPTIONS: --max-old-space-size=5120
           CLIPEY_GOOGLE_CLIENT_ID: ${{ secrets.CLIPEY_GOOGLE_CLIENT_ID }}
           CLIPEY_TIKTOK_CLIENT_KEY: ${{ secrets.CLIPEY_TIKTOK_CLIENT_KEY }}
           CLIPEY_META_CONFIG_ID: ${{ secrets.CLIPEY_META_CONFIG_ID }}
