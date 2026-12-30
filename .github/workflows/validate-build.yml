@@ -1200,6 +1200,12 @@ jobs:
             exit 1
           fi
 
+      - name: Verify nothing internal is in the packaged app
+        working-directory: app
+        env:
+          APP_BUNDLE: ${{ steps.find_app.outputs.app_bundle }}
+        run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" scan-packed-app-mac generic -- node scripts/customer-pack-scan.mjs --asar "$APP_BUNDLE/Contents/Resources/app.asar"
+
       - name: Verify Electron fuses
         working-directory: app
         env:
@@ -1279,6 +1285,28 @@ jobs:
             "$DMG_OUTPUT"
           rm -rf "$STAGING"
           echo "dmg_path=$DMG_OUTPUT" >> "$GITHUB_OUTPUT"
+
+      # Anybody may download what a run of this repository keeps: the list, never an installer.
+      - name: List the draft release assets
+        if: inputs.mode == 'draft'
+        working-directory: app
+        env:
+          APP_COMMIT: ${{ inputs.ref }}
+          JOB_ARCH: ${{ matrix.arch }}
+          DMG_PATH: ${{ steps.dmg.outputs.dmg_path }}
+          ZIP_PATH: ${{ steps.update_zip.outputs.zip_path }}
+          INFO_PATH: ${{ steps.update_zip.outputs.info_path }}
+        run: node scripts/built-files.mjs mac "$JOB_ARCH" "$RUNNER_TEMP/built" "$DMG_PATH" "$ZIP_PATH" "$INFO_PATH"
+
+      - name: Keep the list of what was built
+        if: inputs.mode == 'draft'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: built-mac-${{ matrix.arch }}
+          path: ${{ runner.temp }}/built/*.json
+          if-no-files-found: error
+          retention-days: 30
+          overwrite: true
 
       - name: Upload draft release assets
         if: inputs.mode == 'draft'
@@ -1366,6 +1394,7 @@ jobs:
           sparse-checkout: |
             .nvmrc
             scripts/mac-update-feed.mjs
+            scripts/built-files.mjs
           sparse-checkout-cone-mode: false
           path: app
 
@@ -1374,11 +1403,21 @@ jobs:
         with:
           node-version-file: app/.nvmrc
 
+      # The run keeps the sidecars beside its lists, so this job can run again after it removed
+      # them from the draft, or after one machine was built again.
+      - name: Take the sidecars of this run
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: built-*
+          path: ${{ runner.temp }}/kept
+          merge-multiple: true
+
       - name: Fold update sidecars into feeds
         working-directory: app
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DRAFT_TAG: ${{ inputs.draft_tag }}
+          APP_COMMIT: ${{ inputs.ref }}
         run: |
           set -euo pipefail
           IS_DRAFT="$(gh release view "$DRAFT_TAG" -R "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)"
@@ -1389,14 +1428,25 @@ jobs:
           WORK="$RUNNER_TEMP/update-feeds"
           rm -rf "$WORK"; mkdir -p "$WORK"
 
+          # take <sidecar> <assets of the draft>: from this run, or left on the draft by a run of the other arch
+          take() {
+            if [[ -f "$RUNNER_TEMP/kept/$1" ]]; then
+              cp "$RUNNER_TEMP/kept/$1" "$WORK/$1"
+            elif grep -qxF "$1" <<<"$2"; then
+              gh release download "$DRAFT_TAG" -R "$GITHUB_REPOSITORY" --dir "$WORK" --clobber --pattern "$1" || exit 1
+            else
+              return 1
+            fi
+          }
+
           # fold <label> <feed name> <x64 sidecar> <arm64 sidecar>
           fold() {
             local label="$1" feed="$2" x64="$3" arm64="$4"
             local assets
             assets="$(gh release view "$DRAFT_TAG" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
             local have_x64=0 have_arm64=0
-            grep -qxF "$x64" <<<"$assets" && have_x64=1
-            grep -qxF "$arm64" <<<"$assets" && have_arm64=1
+            take "$x64" "$assets" && have_x64=1
+            take "$arm64" "$assets" && have_arm64=1
             if [[ "$have_x64" -eq 0 && "$have_arm64" -eq 0 ]]; then
               echo "::notice::${label}: no sidecars on ${DRAFT_TAG}; nothing to fold"
               return 0
@@ -1410,16 +1460,19 @@ jobs:
               echo "::warning::${label}: only one architecture uploaded; ${feed} not published. Re-run with arch=both."
               return 0
             fi
-            gh release download "$DRAFT_TAG" -R "$GITHUB_REPOSITORY" --dir "$WORK" --clobber \
-              --pattern "$x64" --pattern "$arm64"
             node scripts/mac-update-feed.mjs merge "$WORK/$x64" "$WORK/$arm64" "$WORK/$feed"
             local entries
             entries="$(grep -c '^  - url:' "$WORK/$feed")"
             [[ "$entries" -eq 2 ]] \
               || { echo "::error::${feed} lists ${entries} builds, expected 2 (one per arch)"; exit 1; }
+            node scripts/built-files.mjs feed "${label,,}" "$RUNNER_TEMP/built" "$WORK/$feed"
             gh release upload "$DRAFT_TAG" -R "$GITHUB_REPOSITORY" "$WORK/$feed" --clobber
-            gh release delete-asset "$DRAFT_TAG" -R "$GITHUB_REPOSITORY" "$x64" --yes
-            gh release delete-asset "$DRAFT_TAG" -R "$GITHUB_REPOSITORY" "$arm64" --yes
+            local sidecar
+            for sidecar in "$x64" "$arm64"; do
+              if grep -qxF "$sidecar" <<<"$assets"; then
+                gh release delete-asset "$DRAFT_TAG" -R "$GITHUB_REPOSITORY" "$sidecar" --yes
+              fi
+            done
           }
 
           if [[ "${{ inputs.platform }}" == "all" || "${{ inputs.platform }}" == "windows" ]]; then
@@ -1428,6 +1481,15 @@ jobs:
           if [[ "${{ inputs.platform }}" == "all" || "${{ inputs.platform }}" == "macos" ]]; then
             fold "macOS" latest-mac.yml update-info-x64.json update-info-arm64.json
           fi
+
+      - name: Keep the list of what was built
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: built-feeds
+          path: ${{ runner.temp }}/built/*.json
+          if-no-files-found: ignore
+          retention-days: 30
+          overwrite: true
 
   verify-draft-feeds:
     name: Verify update feeds (draft)
@@ -1441,8 +1503,8 @@ jobs:
       - draft-target
       - macos-draft
       - windows-draft
-      - linux-x64-draft-upload
-      - linux-arm64-draft-upload
+      - linux-x64-draft
+      - linux-arm64-draft
       - update-feeds
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -1745,6 +1807,14 @@ jobs:
         working-directory: app
         run: bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" check-packaged-csp-win generic -- node scripts/check-packaged-csp.mjs
 
+      - name: Verify nothing internal is in the packaged app
+        working-directory: app
+        shell: bash
+        run: |
+          ASAR="$(find release -path '*unpacked/resources/app.asar' | head -1)"
+          test -f "$ASAR" || { echo "::error::app.asar missing from the unpacked app"; exit 1; }
+          bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" scan-packed-app-win generic -- node scripts/customer-pack-scan.mjs --asar "$ASAR"
+
       - name: Verify Electron fuses
         working-directory: app
         shell: bash
@@ -1771,6 +1841,29 @@ jobs:
           VERSION="$(node -p "require('./package.json').version")"
           node scripts/mac-update-feed.mjs describe "$EXE" "$VERSION" \
             "$(dirname "$EXE")/update-info-win-${{ matrix.arch }}.json"
+
+      - name: List the draft release assets
+        if: inputs.mode == 'draft'
+        working-directory: app
+        env:
+          APP_COMMIT: ${{ inputs.ref }}
+          JOB_ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          EXE="$(find release -name "Clipey.Setup.*-${JOB_ARCH}.exe" | head -1)"
+          MAP="$(find release -name "Clipey.Setup.*-${JOB_ARCH}.exe.blockmap" | head -1)"
+          JSON="$(find release -name "update-info-win-${JOB_ARCH}.json" | head -1)"
+          node scripts/built-files.mjs win "$JOB_ARCH" "$RUNNER_TEMP/built" "$EXE" "$MAP" "$JSON"
+
+      - name: Keep the list of what was built
+        if: inputs.mode == 'draft'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: built-win-${{ matrix.arch }}
+          path: ${{ runner.temp }}/built/*.json
+          if-no-files-found: error
+          retention-days: 30
+          overwrite: true
 
       - name: Upload draft release assets
         if: inputs.mode == 'draft'
@@ -1884,7 +1977,7 @@ jobs:
         run: node scripts/check-google-broker-routes.mjs
 
       - name: Install Linux packaging dependencies
-        run: sudo apt-get update && sudo apt-get install -y libarchive-tools rpm zsync
+        run: sudo apt-get update && sudo apt-get install -y libarchive-tools rpm
 
       - name: Install patchelf
         run: |
@@ -1985,6 +2078,14 @@ jobs:
           CLIPEY_META_CONFIG_ID: ${{ secrets.CLIPEY_META_CONFIG_ID }}
           CLIPEY_ALLOW_MISSING_OAUTH: ${{ inputs.mode == 'validate' && '1' || '' }}
 
+      - name: Verify nothing internal is in the packaged app
+        working-directory: app
+        shell: bash
+        run: |
+          ASAR="$(find release -path '*unpacked/resources/app.asar' | head -1)"
+          test -f "$ASAR" || { echo "::error::app.asar missing from the unpacked app"; exit 1; }
+          bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" scan-packed-app-linux generic -- node scripts/customer-pack-scan.mjs --asar "$ASAR"
+
       - name: Verify every Linux format was produced
         working-directory: app
         shell: bash
@@ -1999,11 +2100,20 @@ jobs:
             exit 1
           fi
 
-      # validate: install check runs here so deb/rpm/pacman never leave the job as
-      # clear artifacts (the log private key never enters the runner, so CMS cannot
-      # hand them to a later job). draft: stage for verify-linux-packages, then upload.
+      # An address inside the AppImage would let a tool update it without our signed feed.
+      - name: Verify AppImages name no address to update from
+        working-directory: app
+        shell: bash
+        run: |
+          while IFS= read -r -d '' IMAGE; do
+            INFO="$("$IMAGE" --appimage-updateinformation)"
+            [[ -z "$INFO" ]] \
+              || { echo "::error::${IMAGE} carries update information: ${INFO}"; exit 1; }
+          done < <(find release -type f -name '*.AppImage' -print0)
+
+      # The install check runs here in both modes: a package handed to another job would be a
+      # clear artifact, which anybody may download.
       - name: Verify deb, rpm and pacman in a bare container
-        if: inputs.mode == 'validate'
         working-directory: app
         shell: bash
         run: |
@@ -2017,7 +2127,7 @@ jobs:
             echo "::endgroup::"
           done
 
-      - name: Stage Linux packages for verification
+      - name: Stage Linux packages for the draft
         if: inputs.mode == 'draft'
         working-directory: app
         shell: bash
@@ -2026,19 +2136,45 @@ jobs:
           STAGE="${RUNNER_TEMP}/linux-packages"
           rm -rf "$STAGE"
           mkdir -p "$STAGE"
-          while IFS= read -r -d '' f; do cp "$f" "$STAGE/"; done < <(find release -type f \( -name '*.AppImage' -o -name '*.AppImage.zsync' -o -name '*.deb' -o -name '*.rpm' -o -name '*.pacman' -o -name 'latest-linux*.yml' \) -print0)
+          while IFS= read -r -d '' f; do cp "$f" "$STAGE/"; done < <(find release -type f \( -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' -o -name '*.pacman' -o -name 'latest-linux*.yml' \) -print0)
           test -n "$(find "$STAGE" -name '*.deb' -print -quit)"
           test -n "$(find "$STAGE" -name '*.rpm' -print -quit)"
           test -n "$(find "$STAGE" -name '*.pacman' -print -quit)"
+          test -f "$STAGE/latest-linux.yml" \
+            || { echo "::error::latest-linux.yml missing — electron-updater has no feed to read"; exit 1; }
+          node scripts/check-linux-update-feed.mjs "$STAGE/latest-linux.yml"
 
-      - name: Upload Linux packages for verification
+      - name: List the draft release assets
+        if: inputs.mode == 'draft'
+        working-directory: app
+        env:
+          APP_COMMIT: ${{ inputs.ref }}
+        run: node scripts/built-files.mjs linux x64 "$RUNNER_TEMP/built" "$RUNNER_TEMP"/linux-packages/*
+
+      - name: Keep the list of what was built
         if: inputs.mode == 'draft'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: linux-packages-x64
-          path: ${{ runner.temp }}/linux-packages
+          name: built-linux-x64
+          path: ${{ runner.temp }}/built/*.json
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 30
+          overwrite: true
+
+      - name: Upload draft release assets
+        if: inputs.mode == 'draft'
+        working-directory: app
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DRAFT_TAG: ${{ inputs.draft_tag }}
+        run: |
+          set -euo pipefail
+          IS_DRAFT="$(gh release view "$DRAFT_TAG" -R "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)"
+          if [[ "$IS_DRAFT" != "true" ]]; then
+            echo "::error::${DRAFT_TAG} must still be a draft release before upload (isDraft=${IS_DRAFT})"
+            exit 1
+          fi
+          gh release upload "$DRAFT_TAG" -R "$GITHUB_REPOSITORY" "$RUNNER_TEMP"/linux-packages/* --clobber
 
       - name: Pack encrypted private logs
         if: always()
@@ -2068,7 +2204,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 180
     permissions:
-      contents: read
+      contents: write
     steps: *linux-x64-build-steps
 
   linux-arm64-validate:
@@ -2131,7 +2267,7 @@ jobs:
         run: node scripts/check-google-broker-routes.mjs
 
       - name: Install Linux packaging dependencies
-        run: sudo apt-get update && sudo apt-get install -y libarchive-tools rpm zsync
+        run: sudo apt-get update && sudo apt-get install -y libarchive-tools rpm
 
       - name: Install patchelf
         run: |
@@ -2277,6 +2413,14 @@ jobs:
           CLIPEY_META_CONFIG_ID: ${{ secrets.CLIPEY_META_CONFIG_ID }}
           CLIPEY_ALLOW_MISSING_OAUTH: ${{ inputs.mode == 'validate' && '1' || '' }}
 
+      - name: Verify nothing internal is in the packaged app
+        working-directory: app
+        shell: bash
+        run: |
+          ASAR="$(find release -path '*unpacked/resources/app.asar' | head -1)"
+          test -f "$ASAR" || { echo "::error::app.asar missing from the unpacked app"; exit 1; }
+          bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/run-private-cmd.sh" scan-packed-app-linux-arm64 generic -- node scripts/customer-pack-scan.mjs --asar "$ASAR"
+
       - name: Verify every Linux format was produced
         working-directory: app
         shell: bash
@@ -2290,6 +2434,17 @@ jobs:
             echo "::error::No artifact produced for: ${MISSING[*]}"
             exit 1
           fi
+
+      # An address inside the AppImage would let a tool update it without our signed feed.
+      - name: Verify AppImages name no address to update from
+        working-directory: app
+        shell: bash
+        run: |
+          while IFS= read -r -d '' IMAGE; do
+            INFO="$("$IMAGE" --appimage-updateinformation)"
+            [[ -z "$INFO" ]] \
+              || { echo "::error::${IMAGE} carries update information: ${INFO}"; exit 1; }
+          done < <(find release -type f -name '*.AppImage' -print0)
 
       # P1 launch smoke (la-arm64-p1-smoke). Starts the unpacked arm64 app under Xvfb with
       # the headless flags from AGENTS.md. `--version` is a real CLI switch: main.ts parses
@@ -2322,11 +2477,9 @@ jobs:
             exit 1
           fi
 
-      # validate: install check runs here so deb/rpm/pacman never leave the job as
-      # clear artifacts (the log private key never enters the runner, so CMS cannot
-      # hand them to a later job). draft: stage for verify-linux-packages, then upload.
+      # The install check runs here in both modes: a package handed to another job would be a
+      # clear artifact, which anybody may download.
       - name: Verify deb, rpm and pacman in a bare container
-        if: inputs.mode == 'validate'
         working-directory: app
         shell: bash
         run: |
@@ -2344,7 +2497,7 @@ jobs:
             echo "::endgroup::"
           done
 
-      - name: Stage Linux packages for verification
+      - name: Stage Linux packages for the draft
         if: inputs.mode == 'draft'
         working-directory: app
         shell: bash
@@ -2353,19 +2506,45 @@ jobs:
           STAGE="${RUNNER_TEMP}/linux-packages"
           rm -rf "$STAGE"
           mkdir -p "$STAGE"
-          while IFS= read -r -d '' f; do cp "$f" "$STAGE/"; done < <(find release -type f \( -name '*.AppImage' -o -name '*.AppImage.zsync' -o -name '*.deb' -o -name '*.rpm' -o -name '*.pacman' -o -name 'latest-linux*.yml' \) -print0)
+          while IFS= read -r -d '' f; do cp "$f" "$STAGE/"; done < <(find release -type f \( -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' -o -name '*.pacman' -o -name 'latest-linux*.yml' \) -print0)
           test -n "$(find "$STAGE" -name '*.deb' -print -quit)"
           test -n "$(find "$STAGE" -name '*.rpm' -print -quit)"
           test -n "$(find "$STAGE" -name '*.pacman' -print -quit)"
+          test -f "$STAGE/latest-linux-arm64.yml" \
+            || { echo "::error::latest-linux-arm64.yml missing — electron-updater has no feed to read"; exit 1; }
+          node scripts/check-linux-update-feed.mjs "$STAGE/latest-linux-arm64.yml"
 
-      - name: Upload Linux packages for verification
+      - name: List the draft release assets
+        if: inputs.mode == 'draft'
+        working-directory: app
+        env:
+          APP_COMMIT: ${{ inputs.ref }}
+        run: node scripts/built-files.mjs linux arm64 "$RUNNER_TEMP/built" "$RUNNER_TEMP"/linux-packages/*
+
+      - name: Keep the list of what was built
         if: inputs.mode == 'draft'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: linux-packages-arm64
-          path: ${{ runner.temp }}/linux-packages
+          name: built-linux-arm64
+          path: ${{ runner.temp }}/built/*.json
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 30
+          overwrite: true
+
+      - name: Upload draft release assets
+        if: inputs.mode == 'draft'
+        working-directory: app
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DRAFT_TAG: ${{ inputs.draft_tag }}
+        run: |
+          set -euo pipefail
+          IS_DRAFT="$(gh release view "$DRAFT_TAG" -R "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)"
+          if [[ "$IS_DRAFT" != "true" ]]; then
+            echo "::error::${DRAFT_TAG} must still be a draft release before upload (isDraft=${IS_DRAFT})"
+            exit 1
+          fi
+          gh release upload "$DRAFT_TAG" -R "$GITHUB_REPOSITORY" "$RUNNER_TEMP"/linux-packages/* --clobber
 
       - name: Pack encrypted private logs
         if: always()
@@ -2394,265 +2573,8 @@ jobs:
     runs-on: ubuntu-22.04-arm
     timeout-minutes: 180
     permissions:
-      contents: read
+      contents: write
     steps: *linux-arm64-build-steps
-
-  verify-linux-packages:
-    name: Verify Linux packages (${{ matrix.arch }})
-    # draft only: validate mode runs verify-linux-package.sh inside each Linux
-    # build job so packages never travel as clear artifacts. always() so the job
-    # still runs when the validate Linux jobs were skipped.
-    if: ${{ always() && !cancelled() && !contains(needs.*.result, 'failure') && inputs.mode == 'draft' && (inputs.platform == 'all' || inputs.platform == 'linux') }}
-    needs:
-      - gate
-      - linux-x64-validate
-      - linux-x64-draft
-      - linux-arm64-validate
-      - linux-arm64-draft
-    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-22.04-arm' || 'ubuntu-latest' }}
-    timeout-minutes: 45
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        arch: [x64, arm64]
-    steps:
-      - name: Checkout public CI scripts
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          sparse-checkout: |
-            .github/public-ci/scripts
-            .github/public-ci/log-recipient.pem
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
-
-      - name: Checkout package verifier
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: produtoramaxvision/clipey-app
-          ref: ${{ inputs.ref }}
-          ssh-key: ${{ secrets.CLIPEY_APP_DEPLOY_KEY }}
-          persist-credentials: false
-          sparse-checkout: |
-            scripts/verify-linux-package.sh
-          sparse-checkout-cone-mode: false
-          path: app
-
-      - name: Download Linux packages
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          name: linux-packages-${{ matrix.arch }}
-          path: linux-packages
-
-      - name: Verify deb, rpm and pacman in a bare container
-        shell: bash
-        env:
-          JOB_ARCH: ${{ matrix.arch }}
-        run: |
-          set -euo pipefail
-          if [[ "$JOB_ARCH" == "arm64" ]]; then
-            export ARCH_TAG=linux-arm64
-          else
-            export ARCH_TAG=linux-x64
-          fi
-          for fmt in deb rpm pacman; do
-            if [[ "$JOB_ARCH" == "arm64" && "$fmt" == "pacman" ]]; then
-              echo "Skipping pacman on arm64: Arch Linux publishes no official arm64 Docker image (archlinux:latest is x86_64)."
-              continue
-            fi
-            PKG="$(find linux-packages -type f -name "*.${fmt}" | head -1)"
-            test -n "$PKG" || { echo "::error::no .${fmt} package in linux-packages-${JOB_ARCH}"; exit 1; }
-            echo "::group::${fmt}"
-            bash app/scripts/verify-linux-package.sh "$fmt" "$PKG"
-            echo "::endgroup::"
-          done
-
-      - name: Pack encrypted private logs
-        if: always()
-        shell: bash
-        run: |
-          set -euo pipefail
-          bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/pack-encrypted-private-logs.sh" \
-            "$GITHUB_WORKSPACE/.github/public-ci/log-recipient.pem" \
-            "${RUNNER_TEMP}/private-logs-${{ github.job }}.cms"
-
-      - name: Upload encrypted private logs
-        if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: private-logs-${{ github.job }}-${{ matrix.arch }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/private-logs-${{ github.job }}.cms
-          if-no-files-found: error
-          retention-days: 3
-
-  linux-x64-draft-upload:
-    name: Linux x64 (draft upload)
-    if: ${{ always() && !cancelled() && !contains(needs.*.result, 'failure') && inputs.mode == 'draft' && (inputs.platform == 'all' || inputs.platform == 'linux') }}
-    needs:
-      - gate
-      - draft-target
-      - verify-linux-packages
-    runs-on: ubuntu-22.04
-    timeout-minutes: 15
-    permissions:
-      contents: write
-    steps:
-      - name: Checkout public CI scripts
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          sparse-checkout: |
-            .github/public-ci/scripts
-            .github/public-ci/log-recipient.pem
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
-
-      - name: Checkout feed checker
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: produtoramaxvision/clipey-app
-          ref: ${{ inputs.ref }}
-          ssh-key: ${{ secrets.CLIPEY_APP_DEPLOY_KEY }}
-          persist-credentials: false
-          sparse-checkout: |
-            .nvmrc
-            scripts/check-linux-update-feed.mjs
-          sparse-checkout-cone-mode: false
-          path: app
-
-      - name: Setup Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version-file: app/.nvmrc
-
-      - name: Download Linux packages
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          name: linux-packages-x64
-          path: linux-packages
-
-      - name: Upload draft release assets
-        working-directory: app
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          DRAFT_TAG: ${{ inputs.draft_tag }}
-        run: |
-          set -euo pipefail
-          IS_DRAFT="$(gh release view "$DRAFT_TAG" -R "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)"
-          if [[ "$IS_DRAFT" != "true" ]]; then
-            echo "::error::${DRAFT_TAG} must still be a draft release before upload (isDraft=${IS_DRAFT})"
-            exit 1
-          fi
-          FILES=()
-          while IFS= read -r -d '' f; do FILES+=("$f"); done < <(find "$GITHUB_WORKSPACE/linux-packages" -type f \( -name '*.AppImage' -o -name '*.AppImage.zsync' -o -name '*.deb' -o -name '*.rpm' -o -name '*.pacman' -o -name 'latest-linux*.yml' \) -print0)
-          test "${#FILES[@]}" -gt 0
-          FEED="$(find "$GITHUB_WORKSPACE/linux-packages" -type f -name 'latest-linux.yml' | head -1)"
-          test -n "$FEED" \
-            || { echo "::error::latest-linux.yml missing — electron-updater has no feed to read"; exit 1; }
-          node scripts/check-linux-update-feed.mjs "$FEED"
-          gh release upload "$DRAFT_TAG" -R "$GITHUB_REPOSITORY" "${FILES[@]}" --clobber
-
-      - name: Pack encrypted private logs
-        if: always()
-        shell: bash
-        run: |
-          set -euo pipefail
-          bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/pack-encrypted-private-logs.sh" \
-            "$GITHUB_WORKSPACE/.github/public-ci/log-recipient.pem" \
-            "${RUNNER_TEMP}/private-logs-${{ github.job }}.cms"
-
-      - name: Upload encrypted private logs
-        if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: private-logs-${{ github.job }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/private-logs-${{ github.job }}.cms
-          if-no-files-found: error
-          retention-days: 3
-
-  linux-arm64-draft-upload:
-    name: Linux arm64 (draft upload)
-    if: ${{ always() && !cancelled() && !contains(needs.*.result, 'failure') && inputs.mode == 'draft' && (inputs.platform == 'all' || inputs.platform == 'linux') }}
-    needs:
-      - gate
-      - draft-target
-      - verify-linux-packages
-    runs-on: ubuntu-22.04-arm
-    timeout-minutes: 15
-    permissions:
-      contents: write
-    steps:
-      - name: Checkout public CI scripts
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          sparse-checkout: |
-            .github/public-ci/scripts
-            .github/public-ci/log-recipient.pem
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
-
-      - name: Checkout feed checker
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: produtoramaxvision/clipey-app
-          ref: ${{ inputs.ref }}
-          ssh-key: ${{ secrets.CLIPEY_APP_DEPLOY_KEY }}
-          persist-credentials: false
-          sparse-checkout: |
-            .nvmrc
-            scripts/check-linux-update-feed.mjs
-          sparse-checkout-cone-mode: false
-          path: app
-
-      - name: Setup Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version-file: app/.nvmrc
-
-      - name: Download Linux packages
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          name: linux-packages-arm64
-          path: linux-packages
-
-      - name: Upload draft release assets
-        working-directory: app
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          DRAFT_TAG: ${{ inputs.draft_tag }}
-        run: |
-          set -euo pipefail
-          IS_DRAFT="$(gh release view "$DRAFT_TAG" -R "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)"
-          if [[ "$IS_DRAFT" != "true" ]]; then
-            echo "::error::${DRAFT_TAG} must still be a draft release before upload (isDraft=${IS_DRAFT})"
-            exit 1
-          fi
-          FILES=()
-          while IFS= read -r -d '' f; do FILES+=("$f"); done < <(find "$GITHUB_WORKSPACE/linux-packages" -type f \( -name '*.AppImage' -o -name '*.AppImage.zsync' -o -name '*.deb' -o -name '*.rpm' -o -name '*.pacman' -o -name 'latest-linux*.yml' \) -print0)
-          test "${#FILES[@]}" -gt 0
-          FEED="$(find "$GITHUB_WORKSPACE/linux-packages" -type f -name 'latest-linux-arm64.yml' | head -1)"
-          test -n "$FEED" \
-            || { echo "::error::latest-linux-arm64.yml missing — electron-updater has no feed to read"; exit 1; }
-          node scripts/check-linux-update-feed.mjs "$FEED"
-          gh release upload "$DRAFT_TAG" -R "$GITHUB_REPOSITORY" "${FILES[@]}" --clobber
-
-      - name: Pack encrypted private logs
-        if: always()
-        shell: bash
-        run: |
-          set -euo pipefail
-          bash "$GITHUB_WORKSPACE/.github/public-ci/scripts/pack-encrypted-private-logs.sh" \
-            "$GITHUB_WORKSPACE/.github/public-ci/log-recipient.pem" \
-            "${RUNNER_TEMP}/private-logs-${{ github.job }}.cms"
-
-      - name: Upload encrypted private logs
-        if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: private-logs-${{ github.job }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/private-logs-${{ github.job }}.cms
-          if-no-files-found: error
-          retention-days: 3
 
   verify-update-feeds:
     name: Verify update feed hashes (draft)
@@ -2662,8 +2584,8 @@ jobs:
       - draft-target
       - macos-draft
       - windows-draft
-      - linux-x64-draft-upload
-      - linux-arm64-draft-upload
+      - linux-x64-draft
+      - linux-arm64-draft
       - update-feeds
       - verify-draft-feeds
     runs-on: ubuntu-latest
