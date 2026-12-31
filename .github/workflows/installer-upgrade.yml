@@ -18,7 +18,7 @@ jobs:
           - { arch: arm64, os: windows-11-arm }
     name: Upgrade ${{ matrix.arch }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 35
     permissions:
       contents: write # a draft release is invisible to a token that only reads
     steps:
@@ -72,9 +72,44 @@ jobs:
           "crash dumps: $(@(Get-ChildItem $data -Recurse -Filter *.dmp -ErrorAction SilentlyContinue).Count)"
           Get-ChildItem "$data\logs" -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { Select-String -Path $_ -Pattern '\b(error|fatal|uncaught)\b' | Select-Object -First 8 | ForEach-Object { $_.Line.Substring(0, [Math]::Min(220, $_.Line.Length)) } }
           Shut
-          $un = Start-Process "$dir\Uninstall Clipey.exe" -ArgumentList '/S' -PassThru -Wait
+          # Uninstall as a person does: the buttons are pressed in the real windows.
+          Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+          $root = [System.Windows.Automation.AutomationElement]::RootElement
+          $isButton = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::ControlTypeProperty), ([System.Windows.Automation.ControlType]::Button)
+          function Uninstall([string]$Answer) {
+            Start-Process "$dir\Uninstall Clipey.exe"
+            $asked = $false
+            foreach ($n in 1..90) {
+              Start-Sleep 1
+              $windows = $root.FindAll('Children', [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -like '*Clipey*' -and $_.Current.ClassName -eq '#32770' }
+              $buttons = @($windows | ForEach-Object { $_.FindAll('Descendants', $isButton) } | Where-Object { $_.Current.IsEnabled })
+              $question = $buttons | Where-Object { $_.Current.Name -replace '&' -eq 'Yes' }
+              $names = if ($question) { $asked = $true; @($Answer) } else { @('Next >', 'Uninstall', 'Finish', 'Close') }
+              $press = $buttons | Where-Object { $names -contains ($_.Current.Name -replace '&') } | Select-Object -First 1
+              if ($press) {
+                "  pressed $($press.Current.Name)"
+                $last = $press.Current.Name -replace '&'
+                $press.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+                if ($last -in 'Finish', 'Close') { break }
+              }
+              if (-not $windows -and $n -gt 15 -and -not (Test-Path "$dir\Clipey.exe")) { break }
+            }
+            Start-Sleep 4
+            if (Test-Path "$dir\Clipey.exe") { throw 'the program stayed after the uninstall' }
+            if (-not $asked) { throw 'nothing was asked before the uninstall' }
+          }
+          $new = (Get-ChildItem new\*.exe).FullName
+          Uninstall 'No'
+          if (-not (Test-Path "$data\projects\kept\note.txt")) { throw 'the answer was No and the projects are gone' }
+          'No: the projects stayed'
+          Install $new '/S'
+          Start-Process "$dir\Uninstall Clipey.exe" -ArgumentList '/S' -Wait
           Start-Sleep 8
-          "uninstaller $($un.ExitCode), program left: $(Test-Path "$dir\Clipey.exe"), projects left: $(Test-Path "$data\projects\kept\note.txt")"
-          if (Test-Path "$dir\Clipey.exe") { throw 'the program stayed after the uninstall' }
-          if (-not (Test-Path "$data\projects\kept\note.txt")) { throw 'the uninstall took the projects' }
+          if (Test-Path "$dir\Clipey.exe") { throw 'the silent uninstall left the program' }
+          if (-not (Test-Path "$data\projects\kept\note.txt")) { throw 'the silent uninstall took the projects' }
+          'silent: the projects stayed'
+          Install $new '/S'
+          Uninstall 'Yes'
+          if (Test-Path $data) { throw 'the answer was Yes and something is left' }
+          'Yes: nothing is left'
           exit 0
