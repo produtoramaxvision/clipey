@@ -1,0 +1,80 @@
+name: Installer upgrade
+# Installs the version people have, opens it, installs the draft over it and opens that: same data, new version, nobody left behind.
+on:
+  push:
+    branches: [ci/public-platforms-1.16]
+    paths: [.github/workflows/installer-upgrade.yml]
+permissions: {}
+env:
+  FROM: v1.16.2
+  TO: v1.17.0
+jobs:
+  upgrade:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, os: windows-2025 }
+          - { arch: arm64, os: windows-11-arm }
+    name: Upgrade ${{ matrix.arch }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: write # a draft release is invisible to a token that only reads
+    steps:
+      - name: Download
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          gh release download $env:FROM -R $env:GITHUB_REPOSITORY -p "Clipey.Setup.*-$env:ARCH.exe" -D old
+          gh release download $env:TO -R $env:GITHUB_REPOSITORY -p "Clipey.Setup.*-$env:ARCH.exe" -D new
+      - name: Install, open, upgrade, open
+        shell: pwsh
+        run: |
+          $dir = "$env:LOCALAPPDATA\Programs\Clipey"
+          $data = "$env:APPDATA\Clipey"
+          function Version { (Get-Item "$dir\Clipey.exe").VersionInfo.ProductVersion }
+          function Install([string]$Exe, [string[]]$Flags) {
+            $p = Start-Process $Exe -ArgumentList $Flags -PassThru -Wait
+            if ($p.ExitCode -ne 0) { throw "the installer answered $($p.ExitCode)" }
+          }
+          function Open([string]$Name) {
+            Start-Process "$dir\Clipey.exe"
+            Start-Sleep 25
+            $alive = @(Get-Process Clipey -ErrorAction SilentlyContinue)
+            "$Name : $($alive.Count) processes, version $(Version)"
+            if ($alive.Count -lt 3) { throw "$Name did not stay open" }
+          }
+          function Shut { Get-Process Clipey -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 3 }
+          Install (Get-ChildItem old\*.exe).FullName '/S'
+          if ((Version) -notlike '1.16.2*') { throw "installed $(Version)" }
+          Open 'before'
+          Shut
+          New-Item -ItemType Directory -Force "$data\projects\kept", "$data\recordings" | Out-Null
+          'mine' | Set-Content "$data\projects\kept\note.txt"
+          [IO.File]::WriteAllBytes("$data\recordings\kept.bin", [byte[]](1..200))
+          $before = Get-ChildItem $data -File | ForEach-Object Name
+          "files of the old version: $($before -join ' ')"
+          # The flags of the updater of the old version.
+          Install (Get-ChildItem new\*.exe).FullName @('--updated', '/S')
+          if ((Version) -notlike '1.17.0*') { throw "after the upgrade: $(Version)" }
+          Shut
+          Open 'after'
+          $gone = $before | Where-Object { -not (Test-Path "$data\$_") }
+          "files that are gone: $($gone -join ' ')"
+          if ((Get-Content "$data\projects\kept\note.txt") -ne 'mine') { throw 'the project changed' }
+          if ((Get-Item "$data\recordings\kept.bin").Length -ne 200) { throw 'the recording changed' }
+          $apps = @(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object DisplayName -like 'Clipey*')
+          "listed in Windows: $($apps.DisplayName -join ', ') $($apps.DisplayVersion -join ', ')"
+          if ($apps.Count -ne 1) { throw "$($apps.Count) entries in Windows" }
+          "crash dumps: $(@(Get-ChildItem $data -Recurse -Filter *.dmp -ErrorAction SilentlyContinue).Count)"
+          Get-ChildItem "$data\logs" -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { Select-String -Path $_ -Pattern '\b(error|fatal|uncaught)\b' | Select-Object -First 8 | ForEach-Object { $_.Line.Substring(0, [Math]::Min(220, $_.Line.Length)) } }
+          Shut
+          $un = Start-Process "$dir\Uninstall Clipey.exe" -ArgumentList '/S' -PassThru -Wait
+          Start-Sleep 8
+          "uninstaller $($un.ExitCode), program left: $(Test-Path "$dir\Clipey.exe"), projects left: $(Test-Path "$data\projects\kept\note.txt")"
+          if (Test-Path "$dir\Clipey.exe") { throw 'the program stayed after the uninstall' }
+          if (-not (Test-Path "$data\projects\kept\note.txt")) { throw 'the uninstall took the projects' }
+          exit 0
