@@ -16,7 +16,8 @@ jobs:
         include:
           - { arch: x64, os: windows-2022 }
           - { arch: x64, os: windows-2025 }
-          - { arch: arm64, os: windows-11-arm }
+          # The ARM runner cannot fetch today's signatures: its package is unpacked and scanned on x64.
+          - { arch: arm64, os: windows-2025 }
     name: Defender ${{ matrix.arch }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -55,6 +56,16 @@ jobs:
           'the scanner sees the test file'
           $exe = (Get-ChildItem pkg\*.exe).FullName
           Scan $exe
+          if ('${{ matrix.arch }}' -eq 'arm64') {
+            7z x -y -ooutside $exe | Out-Null
+            $inner = (Get-ChildItem outside -Recurse -Filter 'app-*.7z').FullName
+            if (-not $inner) { throw 'no app inside the installer' }
+            7z x -y -oinside $inner | Out-Null
+            "version $((Get-Item inside\Clipey.exe).VersionInfo.ProductVersion), $((Get-ChildItem inside -Recurse -File).Count) files"
+            Scan (Resolve-Path outside).Path
+            Scan (Resolve-Path inside).Path
+            exit 0
+          }
           $p = Start-Process $exe -ArgumentList '/S' -PassThru -Wait
           "installer rc=$($p.ExitCode)"
           $dir = Get-ChildItem "$env:LOCALAPPDATA\Programs", $env:ProgramFiles -Directory -ErrorAction SilentlyContinue | Where-Object { Test-Path "$($_.FullName)\Clipey.exe" } | Select-Object -First 1
