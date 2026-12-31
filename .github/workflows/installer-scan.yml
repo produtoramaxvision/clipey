@@ -1,0 +1,64 @@
+name: Installer scan
+# Scans the Windows installers of a draft release, and what they install, with Microsoft Defender and today's signatures.
+on:
+  push:
+    branches: [ci/public-platforms-1.16]
+    paths: [.github/workflows/installer-scan.yml]
+permissions: {}
+env:
+  TAG: v1.17.0
+jobs:
+  scan:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, os: windows-2022 }
+          - { arch: x64, os: windows-2025 }
+          - { arch: arm64, os: windows-11-arm }
+    name: Defender ${{ matrix.arch }} (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: write # a draft release is invisible to a token that only reads
+    steps:
+      - name: Download
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          gh release download $env:TAG -R $env:GITHUB_REPOSITORY -p "Clipey.Setup.*-$env:ARCH.exe" -D pkg
+          Get-FileHash pkg\*.exe -Algorithm SHA256 | Format-List
+      - name: Scan the installer, install it, scan what it installed
+        shell: pwsh
+        run: |
+          Set-Service WinDefend -StartupType Automatic -ErrorAction SilentlyContinue
+          Start-Service WinDefend
+          $mp = (Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe" -ErrorAction SilentlyContinue | Sort-Object FullName | Select-Object -Last 1).FullName
+          if (-not $mp) { $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" }
+          & $mp -SignatureUpdate | Select-Object -Last 2
+          $s = Get-MpComputerStatus
+          "signatures $($s.AntivirusSignatureVersion) of $($s.AntivirusSignatureLastUpdated), engine $($s.AMEngineVersion)"
+          if (((Get-Date) - $s.AntivirusSignatureLastUpdated).TotalDays -gt 3) { throw 'old signatures' }
+          function Scan([string]$Path) {
+            & $mp -Scan -ScanType 3 -File $Path -DisableRemediation | Select-Object -Last 3
+            if ($LASTEXITCODE -ne 0) { throw "Defender answered $LASTEXITCODE for $Path" }
+            "CLEAN $Path"
+          }
+          # A scan that finds nothing in the test file of the industry proves nothing.
+          $eicar = Join-Path $env:RUNNER_TEMP 'eicar.txt'
+          [IO.File]::WriteAllText($eicar, 'X5O!P%@AP[4\PZX54(P^)7CC)7}$' + 'EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*')
+          & $mp -Scan -ScanType 3 -File $eicar -DisableRemediation | Out-Null
+          if ($LASTEXITCODE -ne 2) { throw "the scanner does not see the test file: $LASTEXITCODE" }
+          'the scanner sees the test file'
+          $exe = (Get-ChildItem pkg\*.exe).FullName
+          Scan $exe
+          $p = Start-Process $exe -ArgumentList '/S' -PassThru -Wait
+          "installer rc=$($p.ExitCode)"
+          $dir = Get-ChildItem "$env:LOCALAPPDATA\Programs", $env:ProgramFiles -Directory -ErrorAction SilentlyContinue | Where-Object { Test-Path "$($_.FullName)\Clipey.exe" } | Select-Object -First 1
+          if (-not $dir) { throw 'Clipey was not installed' }
+          Get-Process Clipey -ErrorAction SilentlyContinue | Stop-Process -Force
+          "version $((Get-Item "$($dir.FullName)\Clipey.exe").VersionInfo.ProductVersion) in $($dir.FullName)"
+          Scan $dir.FullName
+          exit 0
