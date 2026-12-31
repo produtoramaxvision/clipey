@@ -81,7 +81,18 @@ jobs:
             $asked = $false
             foreach ($n in 1..90) {
               Start-Sleep 1
-              $windows = $root.FindAll('Children', [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -like '*Clipey*' -and $_.Current.ClassName -eq '#32770' }
+              $all = @($root.FindAll('Children', [System.Windows.Automation.Condition]::TrueCondition))
+              $windows = $all | Where-Object { $_.Current.Name -like '*Clipey*' -and $_.Current.ClassName -eq '#32770' }
+              if ($n -in 4, 20, 60) {
+                $all | ForEach-Object { "  [$n s] window '$($_.Current.Name)' class $($_.Current.ClassName) pid $($_.Current.ProcessId)" }
+                Get-Process | Where-Object { $_.ProcessName -match '^(Un|Au_|Clipey|Uninstall)' } | ForEach-Object { "  [$n s] process $($_.ProcessName) $($_.Id) title '$($_.MainWindowTitle)'" }
+                Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+                $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+                $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+                [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen(0, 0, 0, 0, $bmp.Size)
+                New-Item -ItemType Directory -Force shots | Out-Null
+                $bmp.Save("$PWD\shots\$Answer-$n.png")
+              }
               $buttons = @($windows | ForEach-Object { $_.FindAll('Descendants', $isButton) } | Where-Object { $_.Current.IsEnabled })
               $question = $buttons | Where-Object { $_.Current.Name -replace '&' -eq 'Yes' }
               $names = if ($question) { $asked = $true; @($Answer) } else { @('Next >', 'Uninstall', 'Finish', 'Close') }
@@ -113,3 +124,10 @@ jobs:
           if (Test-Path $data) { throw 'the answer was Yes and something is left' }
           'Yes: nothing is left'
           exit 0
+      - name: Pictures of the uninstaller
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots-${{ matrix.arch }}
+          path: shots
+          if-no-files-found: ignore
