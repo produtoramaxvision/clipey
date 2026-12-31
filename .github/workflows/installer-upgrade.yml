@@ -1,22 +1,79 @@
 name: Installer upgrade
-# Shows the question of the uninstaller in Portuguese and Spanish.
+# Installs the version people have, opens it, installs the draft over it and opens that: same data, new version, nobody left behind.
 on:
   push:
     branches: [ci/public-platforms-1.16]
     paths: [.github/workflows/installer-upgrade.yml]
+# Final draft: run 53051452903.
 permissions: {}
+env:
+  FROM: v1.16.2
+  TO: v1.17.0
 jobs:
-  words:
-    name: Words
-    runs-on: windows-2022
-    timeout-minutes: 10
+  upgrade:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, os: windows-2025 }
+          - { arch: arm64, os: windows-11-arm }
+    name: Upgrade ${{ matrix.arch }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    permissions:
+      contents: write # a draft release is invisible to a token that only reads
     steps:
-      - name: Install, open the question
+      - name: Download
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          gh release download $env:FROM -R $env:GITHUB_REPOSITORY -p "Clipey.Setup.*-$env:ARCH.exe" -D old
+          gh release download $env:TO -R $env:GITHUB_REPOSITORY -p "Clipey.Setup.*-$env:ARCH.exe" -D new
+      - name: Install, open, upgrade, open
         shell: pwsh
         run: |
-          [IO.File]::WriteAllBytes("$PWD\words.nsh", [Convert]::FromBase64String('OyBDbGlwZXkgTlNJUyB1bmluc3RhbGwgaG9vayAoZmEtcmVsZWFzZS1yZWFkaW5lc3MtbnNpcy11bmluc3RhbGwpLgo7IFByb2plY3RzLCByZWNvcmRpbmdzIGFuZCBjb25uZWN0ZWQgYWNjb3VudHMgbGl2ZSBpbiBFbGVjdHJvbiB1c2VyRGF0YSAoJUFQUERBVEElXENsaXBleSksIHNvIHRoZSBwZXJzb24gaXMgYXNrZWQgYmVmb3JlCjsgdGhleSBnbzogbWFueSBwZW9wbGUgdW5pbnN0YWxsIG9ubHkgdG8gaW5zdGFsbCBhZ2Fpbi4gVGhlIGFuc3dlciBpcyAiTm8iIGJ5IGRlZmF1bHQsIGFuZCBpbiBhIHNpbGVudCB1bmluc3RhbGwgKC9TKSwgd2hpY2ggY2Fubm90IGFzay4KOyBgLS1kZWxldGUtYXBwLWRhdGFgIGRlbGV0ZXMgd2l0aG91dCBhc2tpbmc6IHRoYXQgaXMgZWxlY3Ryb24tYnVpbGRlcidzIG93biwgaW4gdW5pbnN0YWxsZXIubnNoLgo7IEluY2x1ZGVkIGZyb20gZWxlY3Ryb24tYnVpbGRlci5qc29uNSB2aWEgbnNpcy5pbmNsdWRlLgoKIW1hY3JvIGN1c3RvbVVuSW5zdGFsbAogIDsgVXBncmFkZXMgcGFzcyAtLXVwZGF0ZWQ6IG5vdGhpbmcgb2YgdGhlIHBlcnNvbiBpcyB0b3VjaGVkLCBhbmQgbm90aGluZyBpcyBhc2tlZC4KICAke2lmTm90fSAke2lzVXBkYXRlZH0KICAgIDsgQXBwIGRhdGEgaXMgcGVyLXVzZXIgZXZlbiB3aGVuIENsaXBleSBpcyBpbnN0YWxsZWQgZm9yIGFsbCB1c2Vycy4KICAgICR7aWZ9ICRpbnN0YWxsTW9kZSA9PSAiYWxsIgogICAgICBTZXRTaGVsbFZhckNvbnRleHQgY3VycmVudAogICAgJHtlbmRpZn0KCiAgICA7IFBhcnRpYWwgZG93bmxvYWRzIG9mIHRoZSB1cGRhdGVyOiBuZXZlciBvZiB0aGUgcGVyc29uLgogICAgUk1EaXIgL3IgIiRMT0NBTEFQUERBVEFcY2xpcGV5LXVwZGF0ZXIiCiAgICBSTURpciAvciAiJExPQ0FMQVBQREFUQVxDbGlwZXktdXBkYXRlciIKCiAgICA7IEJ5IHRoZSBwcmltYXJ5IGxhbmd1YWdlLCBzbyB0aGF0IGV2ZXJ5IGtpbmQgb2YgUG9ydHVndWVzZSBhbmQgU3BhbmlzaCBpcyBjb3ZlcmVkLiBUaGUgbGljZW5jZSBwYWdlIGhhcyB0aGUgc2FtZSB0aHJlZS4KICAgIEludE9wICRSOCAkTEFOR1VBR0UgJiAweDNGRgogICAgJHtpZn0gJFI4ID09IDIyCiAgICAgIFN0ckNweSAkUjkgIkFwYWdhciB0YW1iw6ltIG9zIHNldXMgcHJvamV0b3MsIGdyYXZhw6fDtWVzLCBhanVzdGVzIGUgY29udGFzIGNvbmVjdGFkYXMgZG8gQ2xpcGV5IG5lc3RlIGNvbXB1dGFkb3I/JFxyJFxuJFxyJFxuU2ltOiBhcGFnYSB0dWRvLCBlIG7Do28gZMOhIHBhcmEgZGVzZmF6ZXIuIFPDsyBmaWNhIG8gcXVlIHZvY8OqIGd1YXJkb3UgZW0gb3V0cmEgcGFzdGEuJFxyJFxuTsOjbzogZ3VhcmRhIHR1ZG8gcGFyYSBxdWFuZG8gdm9jw6ogaW5zdGFsYXIgbyBDbGlwZXkgZGUgbm92by4iCiAgICAke2Vsc2VpZn0gJFI4ID09IDEwCiAgICAgIFN0ckNweSAkUjkgIsK/RWxpbWluYXIgdGFtYmnDqW4gdHVzIHByb3llY3RvcywgZ3JhYmFjaW9uZXMsIGFqdXN0ZXMgeSBjdWVudGFzIGNvbmVjdGFkYXMgZGUgQ2xpcGV5IGVuIGVzdGUgb3JkZW5hZG9yPyRcciRcbiRcciRcblPDrTogc2UgZWxpbWluYSB0b2RvIHkgbm8gc2UgcHVlZGUgZGVzaGFjZXIuIFNvbG8gcXVlZGEgbG8gcXVlIGd1YXJkYXN0ZSBlbiBvdHJhIGNhcnBldGEuJFxyJFxuTm86IHNlIGd1YXJkYSB0b2RvIHBhcmEgY3VhbmRvIHZ1ZWx2YXMgYSBpbnN0YWxhciBDbGlwZXkuIgogICAgJHtlbHNlfQogICAgICBTdHJDcHkgJFI5ICJBbHNvIGRlbGV0ZSB5b3VyIENsaXBleSBwcm9qZWN0cywgcmVjb3JkaW5ncywgc2V0dGluZ3MgYW5kIGNvbm5lY3RlZCBhY2NvdW50cyBvbiB0aGlzIGNvbXB1dGVyPyRcciRcbiRcciRcblllczogZXZlcnl0aGluZyBpcyBkZWxldGVkLCBhbmQgdGhpcyBjYW5ub3QgYmUgdW5kb25lLiBPbmx5IHdoYXQgeW91IHNhdmVkIGluIGFub3RoZXIgZm9sZGVyIHN0YXlzLiRcciRcbk5vOiBldmVyeXRoaW5nIGlzIGtlcHQgZm9yIHdoZW4geW91IGluc3RhbGwgQ2xpcGV5IGFnYWluLiIKICAgICR7ZW5kaWZ9CgogICAgJHtpZn0gJHtDbWR9IGBNZXNzYWdlQm94IE1CX1lFU05PfE1CX0lDT05RVUVTVElPTnxNQl9ERUZCVVRUT04yICIkUjkiIC9TRCBJRE5PIElEWUVTYAogICAgICBEZXRhaWxQcmludCAiUmVtb3ZpbmcgQ2xpcGV5IGFwcGxpY2F0aW9uIGRhdGEuLi4iCiAgICAgIFJNRGlyIC9yICIkQVBQREFUQVxDbGlwZXkiCiAgICAgIFJNRGlyIC9yICIkQVBQREFUQVxjbGlwZXkiCiAgICAgIFJNRGlyIC9yICIkTE9DQUxBUFBEQVRBXENsaXBleSIKICAgICAgUk1EaXIgL3IgIiRMT0NBTEFQUERBVEFcY2xpcGV5IgogICAgJHtlbmRpZn0KCiAgICAke2lmfSAkaW5zdGFsbE1vZGUgPT0gImFsbCIKICAgICAgU2V0U2hlbGxWYXJDb250ZXh0IGFsbAogICAgJHtlbmRpZn0KICAke2VuZElmfQohbWFjcm9lbmQK'))
-          [IO.File]::WriteAllBytes("$PWD\words.nsi", [Convert]::FromBase64String('IWluY2x1ZGUgTG9naWNMaWIubnNoCiFkZWZpbmUgaXNVcGRhdGVkICciYSIgPT0gImIiJwohaW5jbHVkZSAid29yZHMubnNoIgpWYXIgaW5zdGFsbE1vZGUKTmFtZSAiQ2xpcGV5IgpPdXRGaWxlICJ3b3Jkcy0ke0NPREV9LmV4ZSIKUmVxdWVzdEV4ZWN1dGlvbkxldmVsIHVzZXIKU2lsZW50SW5zdGFsbCBub3JtYWwKUGFnZSBpbnN0ZmlsZXMKU2VjdGlvbgogIFN0ckNweSAkTEFOR1VBR0UgJHtDT0RFfQogIFN0ckNweSAkaW5zdGFsbE1vZGUgIkN1cnJlbnRVc2VyIgogICFpbnNlcnRtYWNybyBjdXN0b21Vbkluc3RhbGwKU2VjdGlvbkVuZAo='))
-          $nsis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          $dir = "$env:LOCALAPPDATA\Programs\Clipey"
+          $data = "$env:APPDATA\Clipey"
+          function Version { (Get-Item "$dir\Clipey.exe").VersionInfo.ProductVersion }
+          function Install([string]$Exe, [string[]]$Flags) {
+            $p = Start-Process $Exe -ArgumentList $Flags -PassThru -Wait
+            if ($p.ExitCode -ne 0) { throw "the installer answered $($p.ExitCode)" }
+          }
+          function Open([string]$Name) {
+            Start-Process "$dir\Clipey.exe"
+            Start-Sleep 25
+            $alive = @(Get-Process Clipey -ErrorAction SilentlyContinue)
+            "$Name : $($alive.Count) processes, version $(Version)"
+            if ($alive.Count -lt 3) { throw "$Name did not stay open" }
+          }
+          function Shut { Get-Process Clipey -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 3 }
+          Install (Get-ChildItem old\*.exe).FullName '/S'
+          if ((Version) -notlike '1.16.2*') { throw "installed $(Version)" }
+          Open 'before'
+          Shut
+          New-Item -ItemType Directory -Force "$data\projects\kept", "$data\recordings" | Out-Null
+          'mine' | Set-Content "$data\projects\kept\note.txt"
+          [IO.File]::WriteAllBytes("$data\recordings\kept.bin", [byte[]](1..200))
+          $before = Get-ChildItem $data -File | ForEach-Object Name
+          "files of the old version: $($before -join ' ')"
+          # The flags of the updater of the old version.
+          Install (Get-ChildItem new\*.exe).FullName @('--updated', '/S')
+          if ((Version) -notlike '1.17.0*') { throw "after the upgrade: $(Version)" }
+          Shut
+          Open 'after'
+          $gone = $before | Where-Object { -not (Test-Path "$data\$_") }
+          "files that are gone: $($gone -join ' ')"
+          if ((Get-Content "$data\projects\kept\note.txt") -ne 'mine') { throw 'the project changed' }
+          if ((Get-Item "$data\recordings\kept.bin").Length -ne 200) { throw 'the recording changed' }
+          $apps = @(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object DisplayName -like 'Clipey*')
+          "listed in Windows: $($apps.DisplayName -join ', ') $($apps.DisplayVersion -join ', ')"
+          if ($apps.Count -ne 1) { throw "$($apps.Count) entries in Windows" }
+          "crash dumps: $(@(Get-ChildItem $data -Recurse -Filter *.dmp -ErrorAction SilentlyContinue).Count)"
+          Get-ChildItem "$data\logs" -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { Select-String -Path $_ -Pattern '\b(error|fatal|uncaught)\b' | Select-Object -First 8 | ForEach-Object { $_.Line.Substring(0, [Math]::Min(220, $_.Line.Length)) } }
+          Shut
+          # Uninstall as a person does: the buttons are pressed in the real windows.
           Add-Type -TypeDefinition @'
           using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
           public class Win {
@@ -57,25 +114,54 @@ jobs:
             New-Item -ItemType Directory -Force shots | Out-Null
             $bmp.Save("$PWD\shots\$Name.png")
           }
-          foreach ($code in 1046, 2070, 3082, 1033) {
-            & $nsis -INPUTCHARSET UTF8 -V2 "-DCODE=$code" words.nsi
-            if ($LASTEXITCODE) { throw "makensis answered $LASTEXITCODE" }
-            $p = Start-Process ".\words-$code.exe" -PassThru
-            $asked = $null
-            foreach ($n in 1..20) {
+          function Uninstall([string]$Answer) {
+            Start-Process "$dir\Uninstall Clipey.exe"
+            $asked = $false
+            $last = ''
+            foreach ($n in 1..90) {
               Start-Sleep 1
-              $items = [Win]::Items([uint32[]]@($p.Id))
-              $asked = $items | Where-Object { $_.Kind -eq 'Static' -and $_.Text -like '*Clipey*' } | Select-Object -First 1
-              if ($asked) { break }
+              $pids = [uint32[]]@(Get-Process | Where-Object { $_.ProcessName -match '^(Un_|Au_|Uninstall Clipey)' } | ForEach-Object Id)
+              if ($pids.Count -eq 0) { if ($n -gt 5) { break } else { continue } }
+              $items = [Win]::Items($pids)
+              $buttons = @($items | Where-Object Kind -eq 'Button')
+              $question = $buttons | Where-Object Text -eq 'Yes' | Select-Object -First 1
+              if ($question) {
+                if (-not $asked) {
+                  Picture "$Answer-question"
+                  $items | Where-Object { $_.Window -eq $question.Window -and $_.Kind -eq 'Static' -and $_.Text } | ForEach-Object { "  asked: $($_.Text)" }
+                }
+                $asked = $true
+                $press = $buttons | Where-Object { $_.Window -eq $question.Window -and $_.Text -eq $Answer } | Select-Object -First 1
+              } else {
+                $press = $buttons | Where-Object { @('Next >', 'Uninstall', 'Finish', 'Close') -contains $_.Text } | Select-Object -First 1
+              }
+              if ($press) { "  pressed $($press.Text)"; $last = $press.Text; [Win]::Press($press) }
+              elseif ($n % 15 -eq 0) { "  waiting, buttons: $($buttons.Text -join ', ')"; Picture "$Answer-$n" }
             }
-            if (-not $asked) { throw "$code asked nothing" }
-            Picture "words-$code"
-            "$code : $($asked.Text -replace '\s+', ' ')"
-            $p.Kill()
+            Start-Sleep 4
+            if (Test-Path "$dir\Clipey.exe") { throw 'the program stayed after the uninstall' }
+            if (-not $asked) { throw 'nothing was asked before the uninstall' }
+            if ($last -notin 'Finish', 'Close') { throw "the uninstaller did not end, last button '$last'" }
           }
-      - name: Pictures
+          $new = (Get-ChildItem new\*.exe).FullName
+          Uninstall 'No'
+          if (-not (Test-Path "$data\projects\kept\note.txt")) { throw 'the answer was No and the projects are gone' }
+          'No: the projects stayed'
+          Install $new '/S'
+          Start-Process "$dir\Uninstall Clipey.exe" -ArgumentList '/S' -Wait
+          Start-Sleep 8
+          if (Test-Path "$dir\Clipey.exe") { throw 'the silent uninstall left the program' }
+          if (-not (Test-Path "$data\projects\kept\note.txt")) { throw 'the silent uninstall took the projects' }
+          'silent: the projects stayed'
+          Install $new '/S'
+          Uninstall 'Yes'
+          if (Test-Path $data) { throw 'the answer was Yes and something is left' }
+          'Yes: nothing is left'
+          exit 0
+      - name: Pictures of the uninstaller
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: words
+          name: shots-${{ matrix.arch }}
           path: shots
+          if-no-files-found: ignore
