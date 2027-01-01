@@ -8,6 +8,7 @@ permissions: {}
 env:
   FROM: v1.17.0
   NEXT: 1.17.1-beta.1
+  NEXT_IN_WINDOWS: 1.17.1.0
   FEED: https://downloads.clipey.com.br/app/beta.json
 jobs:
   update:
@@ -134,15 +135,16 @@ jobs:
           Start-Sleep 20
           node press.mjs
           if ($LASTEXITCODE) { Get-ChildItem "$data\logs" -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_ -Tail 60 }; throw 'the update did not go through the dialog' }
-          foreach ($n in 1..60) { Start-Sleep 5; if ((Version) -like "$env:NEXT*" -and @(Get-Process Clipey -ErrorAction SilentlyContinue).Count -ge 3) { break } }
+          foreach ($n in 1..60) { Start-Sleep 5; if ((Version) -eq $env:NEXT_IN_WINDOWS -and @(Get-Process Clipey -ErrorAction SilentlyContinue).Count -ge 3) { break } }
           Start-Sleep 15
           "after the update: $(Version), $(@(Get-Process Clipey -ErrorAction SilentlyContinue).Count) processes"
-          if ((Version) -notlike "$env:NEXT*") { throw "still $(Version)" }
+          if ((Version) -ne $env:NEXT_IN_WINDOWS) { throw "still $(Version)" }
           if (@(Get-Process Clipey -ErrorAction SilentlyContinue).Count -lt 3) { throw 'the app did not open again' }
           if ((Get-Content "$data\projects\kept\note.txt") -ne 'mine') { throw 'the project changed' }
           if ((Get-Item "$data\recordings\kept.bin").Length -ne 200) { throw 'the recording changed' }
           $apps = @(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object DisplayName -like 'Clipey*')
           "listed in Windows: $($apps.DisplayName -join ', ') $($apps.DisplayVersion -join ', ')"
+          if ("$($apps[0].DisplayVersion)" -ne $env:NEXT) { throw "Windows lists $($apps[0].DisplayVersion)" }
           if ($apps.Count -ne 1) { throw "$($apps.Count) entries in Windows" }
           "crash dumps: $(@(Get-ChildItem $data -Recurse -Filter *.dmp -ErrorAction SilentlyContinue).Count)"
           exit 0
@@ -158,6 +160,8 @@ jobs:
           sha256sum ~/apps/*.AppImage
           Xvfb :99 -screen 0 1600x1000x24 & export DISPLAY=:99 LANG=en_US.UTF-8
           eval "$(dbus-launch --sh-syntax)"
+          # Chromium holds every request until the keyring answers: one that is locked asks a question nobody sees here.
+          eval "$(printf 'rehearsal' | gnome-keyring-daemon --unlock --components=secrets)"; export GNOME_KEYRING_CONTROL
           (setsid ~/apps/Clipey.AppImage --remote-debugging-port=9377 '--remote-allow-origins=*' --lang=en-US > app.log 2>&1 &)
           sleep 25
           node press.mjs || { tail -80 app.log; exit 1; }
