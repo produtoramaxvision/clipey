@@ -51,8 +51,6 @@ O Clipey é um software proprietário da Produtora MaxVision, gratuito para inst
 
 Este repositório tem a documentação e as notas de versão. O código-fonte do aplicativo não é publicado.
 
-O Clipey inclui componentes de terceiros sob as licenças deles, entre eles código derivado do OpenScreen (MIT) e as bibliotecas do FFmpeg. Avisos de copyright, licenças e ofertas de código-fonte estão em [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-
 ---
 
 © 2026 Produtora MaxVision.
