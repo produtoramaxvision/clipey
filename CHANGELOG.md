@@ -2,6 +2,100 @@
 
 All notable user-visible changes to Clipey are documented here.
 
+## 1.17.0 (not released yet)
+
+Clipey 1.17.0 makes Auto Clip and its captions better, improves the editor, brings Clipey Pro with scheduling and an AI studio, and keeps recordings and posts that could be lost or sent twice before.
+
+### Added
+
+- **Accounts and plans:** recording and editing need no account, exporting and publishing need a free one. The free plan gives one video a day without the Clipey mark (the others carry it, with no limit on exports) and one publication a day, to up to 2 social networks with 1 account on each. Clipey Pro takes the mark off every video, removes the daily publishing limit, allows 2 accounts on each social network and adds scheduling, the AI studio and, in Auto Clip, **Cold open** and **Split long clips into parts**. Without the internet the mark cannot be left out: with Pro, Clipey asks first whether to wait or to export with it.
+- **Scheduling:** with Clipey Pro, a post to YouTube, Instagram, Facebook or LinkedIn goes out at its time even with the computer off, once its video has finished uploading.
+- **AI studio:** **Create with AI** makes images, B-roll and backgrounds, **Insert on timeline** puts a finished one in the project, **Generate cover** sits beside **Choose cover** in the publish step, and the AI presenter is a person speaking your narration in a circle at the corner of the video. It needs Clipey Pro, and each creation spends AI credits, bought by card and valid for 90 days. The whole price is on the screen before the click that charges it.
+- **Extra account:** with Pro you can add more accounts on a social network, billed every month.
+- **Plugin for AI programs:** Clipey Pro includes `clipey-agents`, the plugin that teaches Claude Code and Codex to edit videos in Clipey. Remove the earlier `clipey` plugin before you install it.
+- **Delete account**, in the account menu: the window says first what you lose. With Pro paid by card, the account is deleted at the end of the paid period and you can give up until then. Otherwise it is deleted at once.
+- **Two people on one computer:** each account has its own connected social networks, scheduled posts and AI keys. Projects and recordings stay on the computer for both.
+- **Auto Clip, missing parts:** when part of a video could not be read, **Search only what was missing** asks for that part only. From the phone you can also follow a long search and cancel it.
+- **Speech model:** **Settings** → **Transcription** shows the model and its size, and lets you download it ahead of time or cancel the download.
+- **First opening:** a new install asks what you want to do first: record the screen, cut a long video into clips, edit a video you have, or just look around.
+- **Save Project As…** is back in the menu, as a true copy: a new project with its own folder, media and sidecar files, which opens when it is saved.
+- **Live magnifier:** a **Ring thickness** setting.
+- MP4 exports keep 25 and 50 fps from PAL sources.
+- **AI chat:** Clipey asks before it deletes a conversation.
+- **Auto Clip, two speakers:** **Camera switch** changes the frame to whoever is speaking.
+- **Qwen voices:** **Qwen — described voice** in narration, with a DashScope key in **Settings** → **Voice & dubbing**. A described voice needs a Beijing key.
+
+### Changed
+
+- **Captions of new clips:** a new Auto Clip has its captions on one line over a plate, up to three words at a time, and the spoken word grows and takes the accent colour. A style you had already chosen stays, and so do clips already on the timeline.
+- **Size of the spoken word:** with the Kinetic animation you choose how large the spoken word grows, from 100% to 140%. With the Normal animation, a switch makes the line pulse on each word.
+- **Auto Clip:** it reads the whole of a long recording, spreads equally scored clips over the video, takes each card's text from what is said inside the clip, and shows the **Emotion** bar when the AI rated it. It waits for a busy AI provider, stops on a silent one and says when your account with the provider has no credit.
+- **Silence cuts:** a margin is kept beside each word, and a sound only half heard, such as singing over music, is not cut as silence (transcribe an older video again for that).
+- **Speech:** it is always transcribed on this computer. The transcription server option and the remote transcription tool were removed.
+- **Clipey mark:** on a video that has it, it is now a small logo on a dark plate in the top left corner (12% of the shorter side), outside the area the platforms' own interface covers on vertical video, and captions and headlines stay clear of it. Before, it was a large logo in the centre. The 2-second end card stays.
+- **Cinematic zoom** (a switch on each zoom, off by default): the camera is planned from the whole recording. It stays put while the pointer is in the middle of the view, moves early and eases in and out, keeps the clicked point where you clicked, and matches between preview and export. It starts a long move earlier instead of running. In the shape of the recording it also leaves more calmly and does not chase a pointer that left it; where the recording fills another shape, such as 9:16 or 1:1, it goes out as in 1.16.2.
+- **Bands of a vertical or square video:** a wider recording shown whole now has your wallpaper, gradient or colour above and below it. Before, a blurred copy of the recording filled them: turn on **Blurred Backdrop** for that.
+- **Background blur:** it is the same share of the picture at every size. A 1080p export is as before, and a 4K one is blurred twice as much as in 1.16.2, as its preview shows.
+- **Colours of imported videos on Windows and Linux:** they are read as the file says. A video marked BT.601, such as an MP4 exported by an earlier Clipey on Linux, no longer changes colour.
+- **Live magnifier:** it shows the present picture instead of an old or empty one, stays out of its own image, marks the pointed place with a ring, and moves aside from a stroke drawn towards it.
+- **Late posts:** with Clipey open, a post that missed its time is still sent, and late posts of one account go oldest first, 5 minutes apart. A post kept on this computer whose time passed with Clipey closed is marked as missed, as before.
+- **Scheduling needs Clipey Pro:** posts scheduled by an earlier version stay on this computer and go out with Clipey open, without Pro.
+- **LinkedIn, posts with no words:** a post with no text and no title is now refused, also from agents and scripts. Before, 1.16.2 sent the name of the file.
+- **Network folders on Windows:** a project with files on another computer of the network now asks before it opens.
+- **Kinetic captions:** projects that use the style keep it, now with a dark plate behind the line.
+- **Exported colours on Linux:** the exported MP4 is now written in BT.709, as on Windows and macOS.
+- **MP4 on macOS:** the exported file has a key frame every 2 seconds. Before, it had one every 12 frames, which took quality from the picture, or a single one in the whole file.
+- **Agents and scripts, removed tools:** `quoteAutoclipFormats` and `runAutoclipFormats`.
+- **Qwen voice:** a key from the international region (Singapore) now works for a cloned voice, as does a Beijing one. A described voice needs a Beijing key. Clipey picks the server that accepts yours.
+- **Controls that do nothing:** a control that would not change the picture stays off, and a line under it says why.
+- **Scripts, export frame rate:** `clipey export` without `--fps` used to render an MP4 at 60 fps. It now uses the choice saved in the project, else the source's rate (a platform preset: its own default), and so does `exportVideo` without `fps`. Pass `--fps 60` or `fps: 60` for 60.
+- **Scripts, unknown arguments:** `clipey tool`, `clipey mcp` and the in-app MCP server now refuse an argument the tool does not have, and nothing runs. Before, it was dropped without a word.
+- **Agents, existing files:** an agent export no longer replaces a file that is already there. It writes `name (2).ext` and returns that path, unless the request has `overwrite: true`. Agent exports also run one at a time, and overlapping zooms are refused.
+- **Agents and scripts, OpenAI voice:** asking for the OpenAI voice now returns an error that names the replacement, ahead of OpenAI retiring its speech models on 6 January 2027.
+- **Saved AI keys:** a key is sent only to the server address it was saved for, and a server that answers with a redirect is refused. After changing the address, type the key again. A key saved for a removed service can be deleted in Settings.
+- **Installed app:** it refuses startup options that turn off connection protection, and ignores variables that name another address or program, such as `OPENSCREEN_FFMPEG_PATH`, `OPENSCREEN_FFPROBE_PATH`, `CLIPEY_YTDLP_PATH` and `OPENSCREEN_TEST_EXPORT_PATH`.
+
+### Fixed
+
+- **Auto Clip:** clips found are no longer lost to an undo, a new search or a project change, and its keys and the clip drag do what the hints say.
+- **Captions:** the spoken word takes the colour in Arabic, Hebrew and Thai, right-to-left lines read in order, animated captions follow the chosen translation, and words are not lost, doubled or kept from a part you cut.
+- **Emoji on Windows and Linux** are drawn in colour in captions and text. On macOS they fade together with their text.
+- **Recording with a camera:** a take that could open with an empty timeline keeps its clip.
+- **Auto Clip, your work on clips:** a clip made by Auto Clip keeps the blur, the cuts and the narration of its footage, and applying one more clip no longer loses what you did on the earlier ones.
+- **Copy and paste:** a pasted zoom no longer covers another one, a copied clip keeps its transition, and Ctrl+C and Ctrl+X work on an audio track.
+- **Repeated frames:** an export at the rate of the source shows each frame once.
+- **Recordings with a still screen:** the paused preview and the transitions show the right frame.
+- **Impact and camera:** on Linux, the flash of an impact looks as on Windows and macOS. On Windows and Linux, the shadow of the camera fades on the way to a block layout.
+- **Transcription:** it finishes on the processor when the graphics card fails halfway.
+- **Recording:** a take is deleted only when you discard it. A full disk, a failed recorder, a closed window, a quit or a shutdown keeps what was recorded, says what happened and offers to save it again or opens it at the next start.
+- **Projects and edits:** a moved project folder opens with its media and edits, opening a project file no longer erases newer work, and two quick edits are both kept.
+- **Phone videos:** a video filmed with the phone held upright, or upside down, stands the right way up in the preview and in the exported file. Before, its picture came out lying on its side. A camera file that asks to be mirrored is mirrored too.
+- **Transitions:** every transition starts on the outgoing clip and ends on the incoming one, looks the same in preview and export, and the preview keeps playing through it.
+- **Transcript:** dragging selected text no longer cuts the video, and nothing is cut while a dead key or input method is composing.
+- **Slow computers:** a slow preview or transcription is no longer treated as broken.
+- **Captions, titles and spotlight:** captions under the mark move to a free place, all cues of a video share one size, sentences break correctly around abbreviations, Auto Clip headlines are shown whole, and the spotlight stays on what it lights.
+- **Cursor and camera:** what you cut no longer moves them.
+- **Drawings and motion graphics:** ink drawn before a take stays out of the video, ink follows the footage in fill, block and 3D layouts, and every part of a graphic that crosses a cut can be edited.
+- **Face framing:** wide close-ups stay centred on the face, and the face is found without a graphics card.
+- **Export window:** its buttons stay inside a narrow window.
+- **TikTok:** the caption you write now arrives with the video.
+- **YouTube uploads:** an upload that stopped goes on only while the video file is the same. A file exported again over it is sent from the start, and a file that changes during the upload stops it, so a video is never made of two files.
+- **Publishing:** a post is never sent twice after a final request that got no answer. Every post ends as published, not published or unknown, posts that surely failed are resumed, and an expired Facebook upload is sent again. A network that is not taking posts is told as such, and an ended sign-in asks you to connect again.
+- **Saved keys:** they are no longer lost when the system key store fails or stops answering, and the command line can open the keys saved by the app.
+- **Facebook and Instagram:** the permission you gave is no longer sent inside web addresses.
+- **Chat with Gemini 3:** the assistant no longer answers "Empty response"; its replies appear in the chat.
+- **Phone:** a post in progress survives leaving the screen, a reload or a lost connection, it is called published only when the job is done, and the position you chose is kept between Captions and Export.
+
+### If you are updating from 1.16.2
+
+- To export or publish, sign in with a free account. Agents and scripts need that account signed in on this computer too. On the free plan, publishing is now once a day, to up to 2 social networks: 1.16.2 had no such limit.
+- Scheduling is now part of Clipey Pro. Posts you had already scheduled go out as before, with Clipey open and without Pro. To have them go out with the computer off, cancel them and schedule them again with Pro.
+- TikTok does not accept a video with the Clipey mark: publish one exported without it.
+- On Linux, AppImageUpdate and similar tools do not get 1.17.0: download it by hand. Updating inside the app works as always.
+- If you had chosen a transcription server, it is no longer used.
+- Scripts that relied on 60 fps from `clipey export`, on replacing a file through an agent, on the remote transcription tool or on the OpenAI voice need the changes listed above.
+- If you pointed the installed app at your own ffmpeg, ffprobe, yt-dlp or transcription server with an environment variable, it now uses the ones it ships with.
+
 ## 1.16.2 (2026-12-20)
 
 Clipey 1.16.2 adds motion graphics, hold-to-draw on Windows and more agent tools, and fixes problems found after 1.16.1.
@@ -178,8 +272,8 @@ Clipey 1.16.0 adds Linux arm64, a stronger Auto Clip, free automation tools and 
 - **Quality filters:** Cuts open on a complete sentence, skip frozen, black or title-card footage (a visible face keeps the cut), and keep Clipey captions out of a burned-in caption band in the source video. A few strong words can be marked with emoji at a limited rate. Long recordings are scanned in windows so the selected text and cut points follow the transcript.
 - **Pause cuts that keep activity:** Automatic pause cuts keep a silent gap when loud audio or on-screen motion remains in it, and use an audio energy profile for more natural cut points.
 - **Captions stay clear of the headline:** In 9:16 clips, captions stay outside the platform safe area (top, bottom and right).
-- **Advanced candidate formats:** Cold open, numbered parts, clip roles and gap-protected cuts, with a part suffix on exported files.
-- **Local clip judge:** Per-clip scores flag a weak frame, a score made stale by later edits and a cropped face. Clipey warns below 8 GiB of RAM.
+- **Advanced candidate formats:** Cold open, numbered parts, clip roles and gap-protected cuts, with a part suffix on exported files. The format toggles and **Apply formats** appear only when `featureFlags.studio.wallet` and `featureFlags.studio.autoClipServerPasses` are both on, and standard builds keep both off (corrected 2026-12-24: Auto Clip uses your own AI key or provider, on the free plan and on Pro, and never spends Clipey credits).
+- **Local clip judge:** Per-clip scores flag a weak frame, a score made stale by later edits and a cropped face. Clipey warns below 8 GiB of RAM. The judge panel renders only when both of those flags are on.
 - **Clip count:** The default clip count is chosen automatically.
 
 ### Automation

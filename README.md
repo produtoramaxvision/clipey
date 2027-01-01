@@ -12,7 +12,9 @@ O código-fonte do aplicativo é mantido em repositório privado da Produtora Ma
 
 ## Download
 
-Baixe em **[clipey.com.br/download](https://clipey.com.br/download)**: Windows, macOS, Linux e o complemento para Android. O app avisa quando há uma versão nova.
+Baixe em **[clipey.com.br/download](https://clipey.com.br/download)**: Windows, macOS, Linux e o complemento para Android. O app avisa quando há uma versão nova: instale-a por cima da atual, sem desinstalar.
+
+Gravar e editar não exige conta. Exportar e publicar pedem uma conta gratuita. Veja os [planos](https://clipey.com.br/planos/).
 
 > Os instaladores ainda não são assinados digitalmente. O Windows SmartScreen pode exibir "editor desconhecido" na primeira execução.
 
@@ -24,7 +26,8 @@ Baixe em **[clipey.com.br/download](https://clipey.com.br/download)**: Windows, 
 - Transcrição no computador, legendas e edição por texto.
 - Assistente de IA para editar com comandos em linguagem natural.
 - Exportação em MP4, GIF, WebM e MOV com transparência, e áudio.
-- Publicação e agendamento em redes sociais a partir das suas contas.
+- Publicação em redes sociais a partir das suas contas. Com o Clipey Pro, agendamento que funciona mesmo com o computador desligado.
+- Estúdio de IA para criar imagens, vídeos e capas com créditos.
 - Celular e tablet como controle: gravar, revisar cortes e ajustar legendas.
 - Integração com agentes de IA via MCP (Model Context Protocol) e linha de comando.
 

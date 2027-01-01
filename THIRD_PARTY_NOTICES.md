@@ -613,8 +613,8 @@ its SHA-256 before use. Each is a separate work under its own upstream terms.
   `70db24a266633ffcc8edce4e72f3a5cb69d602d6` (converted by
   `scripts/convert-wav2vec2-gguf.mjs`).
 - **License of both CTC aligners**: Apache-2.0, as recorded in `modelManager.ts`. The
-  converted files are published as release assets of the Clipey binaries repository
-  (`v0.0.0-ctc-aligners-1`).
+  converted files are published at
+  <https://downloads.clipey.com.br/app/assets/ctc-aligners-1/>.
 
 ## llama.cpp and ggml (Clipey visual judge)
 
