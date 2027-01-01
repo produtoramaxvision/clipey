@@ -2,7 +2,7 @@
 
 All notable user-visible changes to Clipey are documented here.
 
-## 1.17.0 (not released yet)
+## 1.17.0 (2027-01-01)
 
 Clipey 1.17.0 makes Auto Clip and its captions better, improves the editor, brings Clipey Pro with scheduling and an AI studio, and keeps recordings and posts that could be lost or sent twice before.
 
