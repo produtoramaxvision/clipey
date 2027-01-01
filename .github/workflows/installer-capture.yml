@@ -1,4 +1,5 @@
 name: Installer capture
+# Final draft: run 53066322516.
 on:
   push:
     branches: [ci/public-platforms-1.16]
