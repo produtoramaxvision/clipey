@@ -1,0 +1,180 @@
+# Installs the public 1.16.2 and updates it through its own button to the published 1.17.0: same data, one entry, app open again.
+name: Update from 1.16.2
+on:
+  push:
+    branches: [ci/public-platforms-1.16]
+    paths: [.github/workflows/update-from-1162.yml]
+permissions: {}
+env:
+  FROM: v1.16.2
+  NEXT: 1.17.0
+  NEXT_IN_WINDOWS: 1.17.0.0
+  FEED: https://downloads.clipey.com.br/app/latest.json
+jobs:
+  update:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, os: windows-2025, scope: currentuser }
+          - { arch: x64, os: windows-2025, scope: allusers }
+          - { arch: arm64, os: windows-11-arm, scope: currentuser }
+          - { arch: x64, os: ubuntu-24.04, scope: appimage }
+    name: Update ${{ matrix.arch }} ${{ matrix.scope }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    permissions:
+      contents: write # a draft release is invisible to a token that only reads
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: The program that presses the buttons
+        shell: bash
+        run: |
+          mkdir -p shots
+          cat > press.mjs <<'EOF'
+          // Finds the update dialog in any window of the app and presses its buttons, as a person does.
+          import fs from "node:fs";
+          const port = 9377;
+          const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+          const pages = async () => {
+            try { return (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).filter((t) => t.type === "page"); } catch { return []; }
+          };
+          async function ask(page, work) {
+            const ws = new WebSocket(page.webSocketDebuggerUrl);
+            await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = () => no(new Error("closed")); });
+            let n = 0;
+            const waits = new Map();
+            ws.onmessage = (m) => { const d = JSON.parse(m.data); waits.get(d.id)?.(d); };
+            const send = (method, params = {}) => Promise.race([
+              new Promise((ok) => { const id = ++n; waits.set(id, ok); ws.send(JSON.stringify({ id, method, params })); }),
+              sleep(8000).then(() => ({ error: { message: `${method} did not answer` } })),
+            ]);
+            try { return await work(send); } finally { ws.close(); }
+          }
+          const run = (page, expression) => ask(page, async (send) => {
+            const r = await send("Runtime.evaluate", { expression, returnByValue: true, userGesture: true });
+            return r.result?.result?.value;
+          });
+          const shot = (page, name) => ask(page, async (send) => {
+            const r = await send("Page.captureScreenshot", { format: "png" });
+            if (r.result?.data) fs.writeFileSync(`shots/${name}.png`, Buffer.from(r.result.data, "base64"));
+          });
+          const READ = `JSON.stringify([...document.querySelectorAll('[role=dialog],[role=alertdialog]')].filter(e=>e.getClientRects().length).map(e=>({text:e.innerText.replace(/\\s+/g,' ').slice(0,400),buttons:[...e.querySelectorAll('button')].filter(b=>b.getClientRects().length).map(b=>(b.innerText||b.getAttribute('aria-label')||'').trim())})))`;
+          const PRESS = (name) => `(()=>{const b=[...document.querySelectorAll('[role=dialog] button,[role=alertdialog] button')].find(b=>b.getClientRects().length&&b.innerText.trim()===${JSON.stringify(name)});if(!b||b.disabled)return false;b.click();return true})()`;
+          const end = Date.now() + 12 * 60_000;
+          let asked = 0, last = "", pressed = new Set();
+          while (Date.now() < end) {
+            const open = await pages();
+            for (const page of open) {
+              let dialogs = [];
+              try { dialogs = JSON.parse((await run(page, READ)) ?? "[]"); } catch { continue; }
+              for (const d of dialogs) {
+                const now = d.text.replace(/\d+(\.\d+)? ?(MB|%|s|min)/g, "#");
+                if (now !== last) { console.log(`[${page.url.split("?")[1] ?? page.url}] ${d.text} | ${d.buttons.join(" / ")}`); last = now; }
+                if (/could not|did not come from|not ours/i.test(d.text)) { await shot(page, "error"); process.exit(1); }
+                for (const name of ["Download update", "Restart and install"]) {
+                  if (pressed.has(name) || !d.buttons.includes(name)) continue;
+                  await shot(page, name.replaceAll(" ", "-"));
+                  if (!(await run(page, PRESS(name)))) continue;
+                  pressed.add(name);
+                  console.log(`pressed ${name}`);
+                  if (name === "Restart and install") process.exit(0);
+                }
+              }
+            }
+            if (!pressed.size && Date.now() - asked > 30_000) {
+              for (const page of open) {
+                const has = await run(page, "typeof window.electronAPI?.checkForUpdates").catch(() => "");
+                if (has !== "function") continue;
+                console.log(`asking for updates in ${page.url.split("?")[1] ?? page.url}`);
+                await run(page, "void window.electronAPI.checkForUpdates()");
+                asked = Date.now();
+                break;
+              }
+            }
+            await sleep(1500);
+          }
+          for (const [i, page] of (await pages()).entries()) {
+            await shot(page, `end-${i}`).catch(() => {});
+            console.log(page.url, (await run(page, "document.body.innerText.slice(0,600)").catch(() => "")) ?? "");
+          }
+          console.log("the update never reached its last button");
+          process.exit(1);
+          EOF
+      - name: Download
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          P="Clipey.Setup.*-$ARCH.exe"; [ "$RUNNER_OS" = Linux ] && P='Clipey-Linux-x86_64-*.AppImage'
+          gh release download "$FROM" -R "$GITHUB_REPOSITORY" -p "$P" -D new
+          ls -l new; curl -fsS -o /dev/null -w 'feed %{http_code}\n' "$FEED"
+      - name: Windows, install, update from the app
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          SCOPE: ${{ matrix.scope }}
+        run: |
+          $dir = if ($env:SCOPE -eq 'allusers') { "$env:ProgramFiles\Clipey" } else { "$env:LOCALAPPDATA\Programs\Clipey" }
+          $data = "$env:APPDATA\Clipey"
+          function Version { (Get-Item "$dir\Clipey.exe" -ErrorAction SilentlyContinue).VersionInfo.ProductVersion }
+          $p = Start-Process (Get-ChildItem new\*.exe).FullName -ArgumentList "/$env:SCOPE", '/S' -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw "the installer answered $($p.ExitCode)" }
+          Get-Process Clipey -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Sleep 3
+          "installed $(Version) in $dir"
+          if ((Version) -notlike '1.16.2*') { throw "installed $(Version)" }
+          New-Item -ItemType Directory -Force "$data\projects\kept", "$data\recordings" | Out-Null
+          'mine' | Set-Content "$data\projects\kept\note.txt"
+          [IO.File]::WriteAllBytes("$data\recordings\kept.bin", [byte[]](1..200))
+          Start-Process "$dir\Clipey.exe" -ArgumentList '--remote-debugging-port=9377', '--remote-allow-origins=*', '--lang=en-US'
+          Start-Sleep 20
+          node press.mjs
+          if ($LASTEXITCODE) { Get-ChildItem "$data\logs" -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_ -Tail 60 }; throw 'the update did not go through the dialog' }
+          foreach ($n in 1..60) { Start-Sleep 5; if ((Version) -eq $env:NEXT_IN_WINDOWS -and @(Get-Process Clipey -ErrorAction SilentlyContinue).Count -ge 3) { break } }
+          Start-Sleep 15
+          "after the update: $(Version), $(@(Get-Process Clipey -ErrorAction SilentlyContinue).Count) processes"
+          if ((Version) -ne $env:NEXT_IN_WINDOWS) { throw "still $(Version)" }
+          if (@(Get-Process Clipey -ErrorAction SilentlyContinue).Count -lt 3) { throw 'the app did not open again' }
+          if ((Get-Content "$data\projects\kept\note.txt") -ne 'mine') { throw 'the project changed' }
+          if ((Get-Item "$data\recordings\kept.bin").Length -ne 200) { throw 'the recording changed' }
+          $apps = @(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object DisplayName -like 'Clipey*')
+          "listed in Windows: $($apps.DisplayName -join ', ') $($apps.DisplayVersion -join ', ')"
+          if ("$($apps[0].DisplayVersion)" -ne $env:NEXT) { throw "Windows lists $($apps[0].DisplayVersion)" }
+          if ($apps.Count -ne 1) { throw "$($apps.Count) entries in Windows" }
+          "crash dumps: $(@(Get-ChildItem $data -Recurse -Filter *.dmp -ErrorAction SilentlyContinue).Count)"
+          exit 0
+      - name: Linux, open, update from the app
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libfuse2t64 xvfb dbus-x11 gnome-keyring libnss3 libgtk-3-0t64 libasound2t64 libgbm1 > /dev/null
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          mkdir -p ~/apps "$HOME/.config/Clipey/projects/kept"; mv new/*.AppImage ~/apps/Clipey.AppImage; chmod +x ~/apps/Clipey.AppImage
+          echo mine > "$HOME/.config/Clipey/projects/kept/note.txt"
+          sha256sum ~/apps/*.AppImage
+          Xvfb :99 -screen 0 1600x1000x24 & export DISPLAY=:99 LANG=en_US.UTF-8
+          eval "$(dbus-launch --sh-syntax)"
+          # Chromium holds every request until the keyring answers: one that is locked asks a question nobody sees here.
+          eval "$(printf 'rehearsal' | gnome-keyring-daemon --unlock --components=secrets)"; export GNOME_KEYRING_CONTROL
+          (setsid ~/apps/Clipey.AppImage --remote-debugging-port=9377 '--remote-allow-origins=*' --lang=en-US > app.log 2>&1 &)
+          sleep 25
+          node press.mjs || { tail -80 app.log; exit 1; }
+          WANT=$(gh release view "v$NEXT" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[]|select(.name|test("x86_64.*AppImage$"))|.digest' | cut -d: -f2); echo "want $WANT"
+          for n in $(seq 40); do sleep 3; ls -l ~/apps; F=$(ls ~/apps/*.AppImage | head -1); [ "$(sha256sum "$F" | cut -d' ' -f1)" = "$WANT" ] && break; done
+          sleep 15; F=$(ls ~/apps/*.AppImage | head -1); sha256sum "$F"
+          [ "$(ls ~/apps/*.AppImage | wc -l)" = 1 ] && [ "$(sha256sum "$F" | cut -d' ' -f1)" = "$WANT" ] || { echo "the file is not the next version"; tail -60 app.log; exit 1; }
+          pgrep -af "[Cc]lipey" | head -3; [ "$(pgrep -fc '\.mount_.*[Cc]lipey|clipey')" -ge 3 ] || { echo "the app did not open again"; exit 1; }
+          [ "$(cat "$HOME/.config/Clipey/projects/kept/note.txt")" = mine ]
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: update-${{ matrix.arch }}-${{ matrix.scope }}
+          path: shots
+          if-no-files-found: ignore
