@@ -2,7 +2,7 @@ name: Installer capture
 on:
   push:
     branches: [ci/public-platforms-1.16]
-    paths: [.github/workflows/installer-capture.yml, .github/capture/cap.mjs]
+    paths: [.github/workflows/installer-capture.yml, ".github/capture/**"]
 permissions:
   contents: write
 jobs:
