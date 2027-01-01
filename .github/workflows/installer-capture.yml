@@ -2,7 +2,7 @@ name: Installer capture
 on:
   push:
     branches: [ci/public-platforms-1.16]
-    paths: [.github/workflows/installer-capture.yml, .github/public-ci/cap.mjs]
+    paths: [.github/workflows/installer-capture.yml, .github/capture/cap.mjs]
 permissions:
   contents: write
 jobs:
@@ -42,10 +42,7 @@ jobs:
           }
           "measuring tool ready"
       - shell: bash
-        run: node .github/public-ci/cap.mjs
-      - if: always()
-        shell: bash
-        run: tar -cf o.tar cap-out && openssl cms -encrypt -binary -aes256 -outform DER -in o.tar -out cap.cms -recip .github/public-ci/log-recipient.pem && rm o.tar
+        run: node .github/capture/cap.mjs
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: "cap-${{ matrix.os }}", path: cap.cms, retention-days: 3 }
+        with: { name: "cap-${{ matrix.os }}", path: cap-out, retention-days: 3 }
