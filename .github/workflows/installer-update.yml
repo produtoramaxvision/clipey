@@ -1,4 +1,5 @@
 name: Installer update
+# Final draft: run 53066322516.
 # Installs the draft, chooses the beta channel and updates through the app itself, from our own signed address: same data, next version, app open again.
 on:
   push:
