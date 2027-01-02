@@ -1,4 +1,4 @@
-# Installs the public 1.16.2 and updates it through its own button to the published 1.17.0: same data, one entry, app open again.
+# Installs the public 1.16.2 and updates it through its own button to the published 1.17.1: same data, one entry, app open again.
 name: Update from 1.16.2
 on:
   push:
@@ -7,8 +7,8 @@ on:
 permissions: {}
 env:
   FROM: v1.16.2
-  NEXT: 1.17.0
-  NEXT_IN_WINDOWS: 1.17.0.0
+  NEXT: 1.17.1
+  NEXT_IN_WINDOWS: 1.17.1.0
   FEED: https://downloads.clipey.com.br/app/latest.json
 jobs:
   update:

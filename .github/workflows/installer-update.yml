@@ -1,6 +1,6 @@
 name: Installer update
-# Final draft: run 53066322516.
-# Installs the draft, chooses the beta channel and updates through the app itself, from our own signed address: same data, next version, app open again.
+# Published 1.17.1: build run 53311878214.
+# Installs 1.17.0 and updates through the app itself, from our own signed address: same data, next version, app open again.
 on:
   push:
     branches: [ci/public-platforms-1.16]
@@ -8,9 +8,9 @@ on:
 permissions: {}
 env:
   FROM: v1.17.0
-  NEXT: 1.17.1-beta.1
+  NEXT: 1.17.1
   NEXT_IN_WINDOWS: 1.17.1.0
-  FEED: https://downloads.clipey.com.br/app/beta.json
+  FEED: https://downloads.clipey.com.br/app/latest.json
 jobs:
   update:
     strategy:
@@ -131,7 +131,7 @@ jobs:
           New-Item -ItemType Directory -Force "$data\projects\kept", "$data\recordings" | Out-Null
           'mine' | Set-Content "$data\projects\kept\note.txt"
           [IO.File]::WriteAllBytes("$data\recordings\kept.bin", [byte[]](1..200))
-          '{"mode":"notify","updateChannel":"beta"}' | Set-Content "$data\update-settings.json"
+          '{"mode":"notify","updateChannel":"stable"}' | Set-Content "$data\update-settings.json"
           Start-Process "$dir\Clipey.exe" -ArgumentList '--remote-debugging-port=9377', '--remote-allow-origins=*', '--lang=en-US'
           Start-Sleep 20
           node press.mjs
@@ -157,7 +157,7 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           mkdir -p ~/apps "$HOME/.config/Clipey/projects/kept"; mv new/*.AppImage ~/apps/Clipey.AppImage; chmod +x ~/apps/Clipey.AppImage
           echo mine > "$HOME/.config/Clipey/projects/kept/note.txt"
-          echo '{"mode":"notify","updateChannel":"beta"}' > "$HOME/.config/Clipey/update-settings.json"
+          echo '{"mode":"notify","updateChannel":"stable"}' > "$HOME/.config/Clipey/update-settings.json"
           sha256sum ~/apps/*.AppImage
           Xvfb :99 -screen 0 1600x1000x24 & export DISPLAY=:99 LANG=en_US.UTF-8
           eval "$(dbus-launch --sh-syntax)"
