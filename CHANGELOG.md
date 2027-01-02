@@ -2,6 +2,38 @@
 
 All notable user-visible changes to Clipey are documented here.
 
+## 1.17.1 (2027-01-02)
+
+Clipey 1.17.1 only corrects what was wrong in 1.17.0.
+
+### Fixed
+
+- **Auto Clip and captions:** Correcting the spelling of a word keeps the cuts Auto Clip found, during the search and after it. Only a part where the timing of the speech changed is offered for a new search. Undo brings back the word and the cuts together.
+- **Auto Clip and captions:** When your AI provider stops answering, Auto Clip stops asking sooner, so fewer requests are spent.
+- **Auto Clip and captions:** Cuts with the same score are spread over the recording instead of gathering in one part of it.
+- **Auto Clip and captions:** Translated captions read as one speech: a sentence that is split between two lines is translated as one sentence.
+- **Auto Clip and captions:** When the AI model of your own computer is off or fails, Clipey says so, instead of telling you to check the connection.
+- **Editor:** Play, Pause and a jump made while a video is still loading are no longer lost, and the picture no longer starts ahead of the sound.
+- **Editor:** The counter graphic writes numbers in the language that is on the screen. Before, with no language chosen, it could write 12,500 in a Portuguese app.
+- **Editor:** Clipey no longer stops responding while a network drive that holds a video is away, also when an export fails because of it.
+- **Editor:** A look made only of a colour table no longer erases the colour you had set on the clip.
+- **Editor:** Asking for a file twice in a row opens one file window instead of two.
+- **Editor:** When a link cannot be imported because the project was not created, Clipey says so instead of doing nothing.
+- **Editor:** A 4K video that ends with a thin blinking cursor is no longer reported as frozen at the end.
+- **Editor:** Removing a media no longer leaves the preview empty while another video is there, and when nothing is left the button goes back to Play.
+- **Account and AI presenter:** When the AI presenter is not available, Clipey says so before it sends your photo and your voice.
+- **Account and AI presenter:** With a coupon, the price of the next charge is no longer shown as the price of every month.
+- **Account and AI presenter:** Leaving Clipey on all devices while signed out now asks you to sign in first.
+- **Account and AI presenter:** An extra account that you have just paid for is not offered for sale again while the payment is being confirmed.
+- **Account and AI presenter:** When Clipey cannot write in its folder, scheduling or cancelling a post says so right away, instead of waiting 20 seconds.
+- **Account and AI presenter:** The window of your social accounts is readable when it is narrow, also in the rows that ask you to reconnect.
+- **Account and AI presenter:** Leaving one Facebook Page no longer cancels the posts scheduled for the other Pages when they were connected with another Facebook login.
+- **Account and AI presenter:** When you disconnect an account, the question also counts the posts scheduled for a Page that this login no longer reaches.
+- **Account and AI presenter:** In Russian, a sentence that ends with a date no longer ends with two full stops.
+- **MCP and command line:** Dismissing the access notice no longer freezes the MCP settings until Clipey is opened again.
+- **MCP and command line:** When the state of the MCP server cannot be read, the settings say so and let you try again.
+- **MCP and command line:** A failed export, caption or source request answers with the reason only, without internal details.
+
 ## 1.17.0 (2027-01-01)
 
 Clipey 1.17.0 makes Auto Clip and its captions better, improves the editor, brings Clipey Pro with scheduling and an AI studio, and keeps recordings and posts that could be lost or sent twice before.
