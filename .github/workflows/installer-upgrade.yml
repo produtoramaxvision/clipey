@@ -4,20 +4,21 @@ on:
   push:
     branches: [ci/public-platforms-1.16]
     paths: [.github/workflows/installer-upgrade.yml]
-# Final draft: run 53066322516.
+# Final draft: run 53274138802.
 permissions: {}
 env:
-  FROM: v1.16.2
-  TO: v1.17.0
+  TO: v1.17.1
 jobs:
   upgrade:
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { arch: x64, os: windows-2025 }
-          - { arch: arm64, os: windows-11-arm }
-    name: Upgrade ${{ matrix.arch }}
+          - { arch: x64, os: windows-2025, from: 1.17.0 }
+          - { arch: arm64, os: windows-11-arm, from: 1.17.0 }
+          - { arch: x64, os: windows-2025, from: 1.16.2 }
+          - { arch: arm64, os: windows-11-arm, from: 1.16.2 }
+    name: Upgrade ${{ matrix.from }} ${{ matrix.arch }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 35
     permissions:
@@ -28,6 +29,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           ARCH: ${{ matrix.arch }}
+          FROM: v${{ matrix.from }}
         run: |
           gh release download $env:FROM -R $env:GITHUB_REPOSITORY -p "Clipey.Setup.*-$env:ARCH.exe" -D old
           gh release download $env:TO -R $env:GITHUB_REPOSITORY -p "Clipey.Setup.*-$env:ARCH.exe" -D new
@@ -50,7 +52,7 @@ jobs:
           }
           function Shut { Get-Process Clipey -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 3 }
           Install (Get-ChildItem old\*.exe).FullName '/S'
-          if ((Version) -notlike '1.16.2*') { throw "installed $(Version)" }
+          if ((Version) -notlike '${{ matrix.from }}*') { throw "installed $(Version)" }
           Open 'before'
           Shut
           New-Item -ItemType Directory -Force "$data\projects\kept", "$data\recordings" | Out-Null
@@ -60,7 +62,7 @@ jobs:
           "files of the old version: $($before -join ' ')"
           # The flags of the updater of the old version.
           Install (Get-ChildItem new\*.exe).FullName @('--updated', '/S')
-          if ((Version) -notlike '1.17.0*') { throw "after the upgrade: $(Version)" }
+          if ((Version) -notlike '1.17.1*') { throw "after the upgrade: $(Version)" }
           Shut
           Open 'after'
           $gone = $before | Where-Object { -not (Test-Path "$data\$_") }
@@ -162,6 +164,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: shots-${{ matrix.arch }}
+          name: shots-${{ matrix.from }}-${{ matrix.arch }}
           path: shots
           if-no-files-found: ignore

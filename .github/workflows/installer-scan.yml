@@ -4,10 +4,10 @@ on:
   push:
     branches: [ci/public-platforms-1.16]
     paths: [.github/workflows/installer-scan.yml]
-# Final draft: run 53066322516.
+# Final draft: run 53274138802.
 permissions: {}
 env:
-  TAG: v1.17.0
+  TAG: v1.17.1
 jobs:
   scan:
     strategy:

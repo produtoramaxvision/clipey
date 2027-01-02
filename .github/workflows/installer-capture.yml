@@ -1,5 +1,5 @@
 name: Installer capture
-# Final draft: run 53066322516.
+# Final draft: run 53274138802.
 on:
   push:
     branches: [ci/public-platforms-1.16]
@@ -12,12 +12,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-2022, asset: "Clipey.Setup.1.17.0-x64.exe" }
-          - { os: windows-2025, asset: "Clipey.Setup.1.17.0-x64.exe" }
-          - { os: windows-11-arm, asset: "Clipey.Setup.1.17.0-arm64.exe" }
-          - { os: macos-15, asset: "Clipey-macOS-Apple-Silicon-1.17.0.dmg" }
-          - { os: macos-26, asset: "Clipey-macOS-Apple-Silicon-1.17.0.dmg" }
-          - { os: macos-15-intel, asset: "Clipey-macOS-Intel-1.17.0.dmg" }
+          - { os: windows-2022, asset: "Clipey.Setup.1.17.1-x64.exe" }
+          - { os: windows-2025, asset: "Clipey.Setup.1.17.1-x64.exe" }
+          - { os: windows-11-arm, asset: "Clipey.Setup.1.17.1-arm64.exe" }
+          - { os: macos-15, asset: "Clipey-macOS-Apple-Silicon-1.17.1.dmg" }
+          - { os: macos-26, asset: "Clipey-macOS-Apple-Silicon-1.17.1.dmg" }
+          - { os: macos-15-intel, asset: "Clipey-macOS-Intel-1.17.1.dmg" }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     env:
@@ -28,7 +28,7 @@ jobs:
         with: { node-version: 22 }
       - shell: bash
         run: |
-          gh release download v1.17.0 -R "$GITHUB_REPOSITORY" -p "${{ matrix.asset }}" -D dl; ls -la dl
+          gh release download v1.17.1 -R "$GITHUB_REPOSITORY" -p "${{ matrix.asset }}" -D dl; ls -la dl
           if [ "$RUNNER_OS" = macOS ]; then hdiutil attach -nobrowse -quiet dl/*.dmg -mountpoint /tmp/cl && cp -R /tmp/cl/Clipey.app /Applications/ && echo installed
           else powershell -NoProfile -Command "Start-Process -Wait -FilePath (Get-ChildItem dl/*.exe).FullName -ArgumentList '/S','/currentuser'; 'installed'"; fi
       - if: runner.os == 'Windows'
