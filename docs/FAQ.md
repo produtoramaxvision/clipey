@@ -7,7 +7,7 @@ Os instaladores ainda não são assinados. Baixe apenas em https://clipey.com.br
 Em `%APPDATA%\Clipey\recordings`. Projetos em `%APPDATA%\Clipey\projects`.
 
 **Como atualizar sem perder projetos?**
-Instale a versão nova por cima da atual. No Windows, não desinstale a 1.16.2 antes: o desinstalador dela apaga projetos e gravações.
+Instale a versão nova por cima da atual. No Windows, não desinstale antes a 1.16.0, a 1.16.1 nem a 1.16.2: o desinstalador delas apaga projetos e gravações.
 
 **Preciso de uma conta?**
 Para gravar e editar, não. Para exportar e publicar, é preciso uma conta gratuita.
